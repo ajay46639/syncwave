@@ -30,9 +30,21 @@
 - **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room on This Phone** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
-  1. Download the latest `.apk` from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
+  1. Download the desired `.apk` from the table below (or [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest)) on your Android phone.
   2. Open the file and allow **"Install unknown apps"** when Android prompts you.
   3. Open **SyncWave** -> tap **Host Room on This Phone** to host, or **Scan Host QR Code** / enter `http://<host-ip>:8000` to join. Your last host URL is saved automatically for one-tap reconnect.
+
+### Releases & APK Versions
+
+| Version | Status | Size | Highlights | Download |
+| --- | --- | --- | --- | --- |
+| **`v2.2.0`** | Upcoming *(Latest)* | TBD | 4-tab native music app UI (Home, Library, Storage, BeatSync), Liked Songs, persistent mini-player, browser APK CTA | [Coming on GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) |
+| **`v2.1.0`** | Current Stable | 33.26 MB | Embedded Android host parity, saved custom device names, WebView-pinned QR/LAN navigation, 5s auto-ready, drag-and-drop queue, per-device volume | [syncwave-v2.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v2.1.0.apk) |
+| **`v1.1.0`** | Archived | 33.26 MB | Embedded NanoHTTPD/NanoWSD Android host server & offline ZXing QR generator | [syncwave-v1.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.1.0.apk) |
+| **`v1.0.0`** | Archived | 29.75 MB | Initial Capacitor Android wrapper with QR scanner, saved host & circular SyncWave logo | [syncwave-v1.0.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.0.0.apk) |
+| **`debug`** | Legacy | 29.75 MB | Original unversioned debug build | [SyncWave-debug.apk](https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk) |
+
+> **Note:** All APK binaries are stored in [`releases/`](./releases/). Because `v2.2.0` is currently in progress on `release/v2.2.0-dedicated-music-app`, download `syncwave-v2.1.0.apk` for the latest stable build until `v2.2.0` is built and uploaded.
 
 ---
 
