@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyncWave — Local Multi-Device Audio Sync</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="apple-touch-icon" href="/static/logo.png" />
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141824;
+      --panel-border: #23293d;
+      --accent: #6c5ce7;
+      --accent-hover: #7f70f5;
+      --green: #00d2a0;
+      --green-dark: #06211a;
+      --amber: #feca57;
+      --text: #f1f3f9;
+      --muted: #8b95b0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      padding: 16px 20px;
+      border-radius: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.2rem;
+    }
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: block;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .dot.connected {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .stats {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: right;
+      line-height: 1.4;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .unlock-banner {
+      background: linear-gradient(135deg, #2b235a, #192138);
+      border: 1px solid var(--accent);
+      text-align: center;
+    }
+    .unlock-banner p {
+      font-size: 0.9rem;
+      color: #d2d7ea;
+      margin-bottom: 14px;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s, opacity 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary {
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+    }
+    button.secondary:hover { background: #29314a; }
+    button.sync-btn {
+      background: rgba(0, 210, 160, 0.15);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    button.sync-btn:hover {
+      background: var(--green);
+      color: var(--green-dark);
+    }
+    .now-playing {
+      text-align: center;
+    }
+    .track-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+    .sync-status {
+      font-size: 0.82rem;
+      color: var(--green);
+      margin-bottom: 18px;
+      min-height: 18px;
+    }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .controls button {
+      min-width: 105px;
+    }
+    .latency-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--panel-border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .latency-wrap label {
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .latency-wrap span {
+      min-width: 48px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .latency-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: center;
+      line-height: 1.4;
+    }
+    .latency-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 4px;
+      padding: 0 2px;
+    }
+    .latency-scale strong { color: var(--text); font-weight: 600; }
+    .nudge-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .sync-guide {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      text-align: left;
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.45;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    .sync-guide.highlight {
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px rgba(0, 210, 160, 0.25);
+    }
+    .sync-guide-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .sync-guide ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 8px;
+    }
+    .sync-guide li strong {
+      color: var(--text);
+    }
+    .sync-compare {
+      font-size: 0.75rem;
+      color: var(--green);
+      margin-bottom: 6px;
+    }
+    .sync-compare.warn {
+      color: var(--amber);
+    }
+    .device-sync-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 4px;
+      border-top: 1px solid var(--panel-border);
+      padding-top: 6px;
+    }
+    .device-sync-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.73rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .device-sync-item.self {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .sync-note {
+      font-size: 0.69rem;
+      color: var(--muted);
+      margin-top: 6px;
+      opacity: 0.85;
+    }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .section-header h3 {
+      font-size: 0.95rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .upload-label {
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .upload-label:hover { background: #29314a; }
+    #fileInput { display: none; }
+    .upload-status {
+      font-size: 0.78rem;
+      color: var(--green);
+      margin-bottom: 10px;
+      min-height: 16px;
+    }
+    .upload-status:empty {
+      display: none;
+    }
+    .track-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .track-item {
+      padding: 11px 14px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.92rem;
+    }
+    .track-item:hover { border-color: var(--accent); }
+    .track-item.active {
+      border-color: var(--green);
+      background: rgba(0, 210, 160, 0.08);
+    }
+    .track-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .track-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    button.mini-btn {
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      border-radius: 7px;
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    button.mini-btn:hover {
+      border-color: var(--accent);
+      background: #29314a;
+    }
+    button.mini-btn.danger:hover {
+      border-color: #ff6b6b;
+      color: #ff6b6b;
+    }
+    .queue-index {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 18px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .queue-count {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: var(--green);
+      color: var(--green-dark);
+      font-weight: 700;
+    }
+    .import-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+    .import-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .import-input {
+      flex: 1;
+      min-width: 180px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .import-input:focus {
+      border-color: var(--accent);
+    }
+    .import-btn {
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .import-status {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-height: 16px;
+    }
+    .import-status:empty { display: none; }
+    .search-results {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .search-results:empty { display: none; }
+    .search-result-item {
+      width: 100%;
+      text-align: left;
+      padding: 8px 11px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 500;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-result-item:hover:not(:disabled) {
+      border-color: var(--green);
+      background: rgba(0, 210, 160, 0.08);
+    }
+    .search-result-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .search-result-duration {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .invite-btn {
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+      background: rgba(108, 92, 231, 0.16);
+      color: #d7d2ff;
+      border: 1px solid var(--accent);
+      white-space: nowrap;
+    }
+    .invite-btn:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 13, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-header h3 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .qr-frame {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .qr-frame img {
+      width: 210px;
+      height: 210px;
+      display: block;
+    }
+    .invite-url-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .invite-url-box {
+      flex: 1;
+      min-width: 0;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
+    .invite-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
+        <span>SyncWave LAN</span>
+        <div id="connDot" class="dot" title="Connection status"></div>
+      </div>
+      <div class="header-right">
+        <div class="stats">
+          <div id="clientCount">1 device connected</div>
+          <div id="readyCount">0/1 devices ready</div>
+          <div id="syncMetrics">Clock offset: calibrating...</div>
+        </div>
+        <button id="inviteBtn" type="button" class="invite-btn" title="Show QR code to invite guests">Invite / QR</button>
+      </div>
+    </header>
+
+    <div id="inviteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="inviteModalTitle">Invite Guests</h3>
+          <button id="closeInviteBtn" type="button" class="mini-btn" aria-label="Close">×</button>
+        </div>
+        <div class="qr-frame">
+          <img id="inviteQrImg" alt="Scan QR code to join SyncWave LAN" />
+        </div>
+        <div class="invite-url-row">
+          <div id="inviteUrlText" class="invite-url-box">Loading host URL...</div>
+          <button id="copyInviteBtn" type="button" class="mini-btn">Copy Link</button>
+        </div>
+        <p class="invite-note">Guests can scan with their normal camera to join in the browser — no app install needed.</p>
+      </div>
+    </div>
+
+    <div id="unlockBanner" class="card unlock-banner">
+      <p>Browsers require one tap before synchronized audio can play automatically.</p>
+      <button id="joinBtn">Join Sync Session</button>
+    </div>
+
+    <div class="card now-playing">
+      <div id="trackTitle" class="track-title">No track selected</div>
+      <div id="syncStatus" class="sync-status">Ready</div>
+
+      <div class="progress-wrap">
+        <span id="currentTime">0:00</span>
+        <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" />
+        <span id="durationTime">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button id="playBtn">Play</button>
+        <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="nextBtn" class="secondary" disabled title="Switch to the next queued song">Next ⏭</button>
+        <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
+      </div>
+
+      <div class="latency-wrap">
+        <label for="latencySlider">Latency Offset</label>
+        <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
+        <span id="latencyValue">0ms</span>
+      </div>
+      <div class="latency-scale">
+        <span><strong>◄ −100ms</strong> Earlier (if behind)</span>
+        <span>0ms</span>
+        <span>Later (if ahead) <strong>+100ms ►</strong></span>
+      </div>
+      <div class="nudge-row">
+        <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
+        <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
+        <button type="button" class="mini-btn" id="latencyResetBtn">Reset (0ms)</button>
+        <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
+        <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
+      </div>
+      <div id="latencyGuideText" class="latency-hint">Neutral — using pure network clock sync.</div>
+
+      <div id="syncGuideBox" class="sync-guide">
+        <div class="sync-guide-title">
+          <span>Sync Direction Guide</span>
+          <span id="myDeviceLabel" style="color:var(--green);font-weight:600;">Connecting...</span>
+        </div>
+        <ul>
+          <li>• Sounds <strong>BEHIND</strong> (late / Bluetooth)? Slide <strong>LEFT (−)</strong> or tap <strong>−10ms</strong>.</li>
+          <li>• Sounds <strong>AHEAD</strong> (early)? Slide <strong>RIGHT (+)</strong> or tap <strong>+10ms</strong>.</li>
+        </ul>
+        <div id="syncCompareText" class="sync-compare"></div>
+        <ul id="deviceSyncList" class="device-sync-list"></ul>
+        <div class="sync-note">Tip: Clock sync aligns Wi-Fi time only; use Latency Offset to match speaker/Bluetooth output delay.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>Up Next Queue</h3>
+        <div class="header-actions">
+          <span id="queueCount" class="queue-count">0 queued</span>
+          <button id="clearQueueBtn" class="mini-btn" disabled>Clear</button>
+        </div>
+      </div>
+      <ul id="queueList" class="track-list"></ul>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>Shared Playlist</h3>
+        <label class="upload-label" for="fileInput">+ Upload Audio</label>
+        <input id="fileInput" type="file" accept="audio/*" />
+      </div>
+      <div class="import-box">
+        <div class="import-row">
+          <input
+            id="importInput"
+            class="import-input"
+            type="text"
+            placeholder="Paste audio/video URL or search song..."
+          />
+          <button id="importUrlBtn" type="button" class="import-btn">Import URL</button>
+          <button id="searchSongBtn" type="button" class="import-btn secondary">Search</button>
+        </div>
+        <div id="importStatus" class="import-status"></div>
+        <ul id="searchResults" class="search-results"></ul>
+      </div>
+      <div id="uploadStatus" class="upload-status"></div>
+      <ul id="trackList" class="track-list"></ul>
+    </div>
+  </div>
+
+  <script>
+    const connDot = document.getElementById("connDot");
+    const clientCountEl = document.getElementById("clientCount");
+    const readyCountEl = document.getElementById("readyCount");
+    const syncMetricsEl = document.getElementById("syncMetrics");
+    const unlockBanner = document.getElementById("unlockBanner");
+    const joinBtn = document.getElementById("joinBtn");
+    const trackTitleEl = document.getElementById("trackTitle");
+    const syncStatusEl = document.getElementById("syncStatus");
+    const seekBar = document.getElementById("seekBar");
+    const currentTimeEl = document.getElementById("currentTime");
+    const durationTimeEl = document.getElementById("durationTime");
+    const playBtn = document.getElementById("playBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const syncNowBtn = document.getElementById("syncNowBtn");
+    const latencySlider = document.getElementById("latencySlider");
+    const latencyValueEl = document.getElementById("latencyValue");
+    const latencyResetBtn = document.getElementById("latencyResetBtn");
+    const latencyGuideTextEl = document.getElementById("latencyGuideText");
+    const syncGuideBoxEl = document.getElementById("syncGuideBox");
+    const myDeviceLabelEl = document.getElementById("myDeviceLabel");
+    const syncCompareTextEl = document.getElementById("syncCompareText");
+    const deviceSyncListEl = document.getElementById("deviceSyncList");
+    const nudgeButtons = document.querySelectorAll(".nudge-btn");
+    const queueListEl = document.getElementById("queueList");
+    const queueCountEl = document.getElementById("queueCount");
+    const clearQueueBtn = document.getElementById("clearQueueBtn");
+    const trackListEl = document.getElementById("trackList");
+    const fileInput = document.getElementById("fileInput");
+    const uploadStatusEl = document.getElementById("uploadStatus");
+    const importInput = document.getElementById("importInput");
+    const importUrlBtn = document.getElementById("importUrlBtn");
+    const searchSongBtn = document.getElementById("searchSongBtn");
+    const importStatusEl = document.getElementById("importStatus");
+    const searchResultsEl = document.getElementById("searchResults");
+    const inviteBtn = document.getElementById("inviteBtn");
+    const inviteModal = document.getElementById("inviteModal");
+    const closeInviteBtn = document.getElementById("closeInviteBtn");
+    const inviteQrImg = document.getElementById("inviteQrImg");
+    const inviteUrlTextEl = document.getElementById("inviteUrlText");
+    const copyInviteBtn = document.getElementById("copyInviteBtn");
+
+    let currentInviteUrl = "";
+
+    async function openInviteModal() {
+      inviteModal.classList.remove("hidden");
+      inviteQrImg.src = `/api/qr?t=${Date.now()}`;
+      inviteUrlTextEl.textContent = "Loading host URL...";
+      copyInviteBtn.textContent = "Copy Link";
+      try {
+        const res = await fetch("/api/info");
+        const data = await res.json();
+        currentInviteUrl = data.url || location.origin;
+        inviteUrlTextEl.textContent = currentInviteUrl;
+      } catch (e) {
+        currentInviteUrl = location.origin;
+        inviteUrlTextEl.textContent = currentInviteUrl;
+      }
+    }
+
+    function closeInviteModal() {
+      inviteModal.classList.add("hidden");
+    }
+
+    inviteBtn.addEventListener("click", openInviteModal);
+    closeInviteBtn.addEventListener("click", closeInviteModal);
+    inviteModal.addEventListener("click", (e) => {
+      if (e.target === inviteModal) closeInviteModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !inviteModal.classList.contains("hidden")) {
+        closeInviteModal();
+      }
+    });
+    copyInviteBtn.addEventListener("click", async () => {
+      const urlToCopy = currentInviteUrl || location.origin;
+      try {
+        await navigator.clipboard.writeText(urlToCopy);
+        copyInviteBtn.textContent = "Copied!";
+      } catch (e) {
+        const helper = document.createElement("textarea");
+        helper.value = urlToCopy;
+        document.body.appendChild(helper);
+        helper.select();
+        document.execCommand("copy");
+        document.body.removeChild(helper);
+        copyInviteBtn.textContent = "Copied!";
+      }
+      setTimeout(() => {
+        copyInviteBtn.textContent = "Copy Link";
+      }, 1800);
+    });
+
+    let isImporting = false;
+
+    function setImportStatus(text, color = "var(--muted)") {
+      importStatusEl.style.color = color;
+      importStatusEl.textContent = text;
+    }
+
+    function setImportBusy(busy) {
+      isImporting = busy;
+      importUrlBtn.disabled = busy;
+      searchSongBtn.disabled = busy;
+      searchResultsEl.querySelectorAll("button").forEach((btn) => {
+        btn.disabled = busy;
+      });
+    }
+
+    async function runImportUrl(rawUrl) {
+      const url = (rawUrl || "").trim();
+      if (!url) {
+        setImportStatus("Please paste an audio/video URL first.", "var(--amber)");
+        return;
+      }
+      if (isImporting) return;
+      setImportBusy(true);
+      setImportStatus("Downloading to local server...", "var(--green)");
+      try {
+        const res = await fetch("/api/import-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
+        }
+        setImportStatus(`Added to playlist: ${data.name}`, "var(--green)");
+        importInput.value = "";
+        searchResultsEl.innerHTML = "";
+      } catch (err) {
+        setImportStatus(err.message || "Import failed.", "var(--amber)");
+      } finally {
+        setImportBusy(false);
+      }
+    }
+
+    async function runSongSearch() {
+      const query = (importInput.value || "").trim();
+      if (!query) {
+        setImportStatus("Enter a song title or artist to search.", "var(--amber)");
+        return;
+      }
+      if (isImporting) return;
+      setImportBusy(true);
+      searchResultsEl.innerHTML = "";
+      setImportStatus("Searching...", "var(--muted)");
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Search failed (HTTP ${res.status})`);
+        }
+        const results = data.results || [];
+        if (results.length === 0) {
+          setImportStatus("No results found.", "var(--amber)");
+          return;
+        }
+        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — click one to import.`, "var(--green)");
+        results.slice(0, 5).forEach((item) => {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "search-result-item";
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "search-result-title";
+          titleSpan.textContent = item.title || "Untitled";
+          btn.appendChild(titleSpan);
+
+          if (typeof item.duration === "number" && isFinite(item.duration)) {
+            const durSpan = document.createElement("span");
+            durSpan.className = "search-result-duration";
+            durSpan.textContent = formatTime(item.duration);
+            btn.appendChild(durSpan);
+          }
+
+          btn.addEventListener("click", () => runImportUrl(item.url));
+          li.appendChild(btn);
+          searchResultsEl.appendChild(li);
+        });
+      } catch (err) {
+        setImportStatus(err.message || "Search failed.", "var(--amber)");
+      } finally {
+        setImportBusy(false);
+      }
+    }
+
+    importUrlBtn.addEventListener("click", () => runImportUrl(importInput.value));
+    searchSongBtn.addEventListener("click", runSongSearch);
+    importInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const val = (importInput.value || "").trim();
+        if (val.startsWith("http://") || val.startsWith("https://")) {
+          runImportUrl(val);
+        } else {
+          runSongSearch();
+        }
+      }
+    });
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
+    let ws = null;
+    let audioCtx = null;
+    let audioUnlocked = false;
+    let clockOffsetMs = 0;
+    let bestRttMs = Infinity;
+    let roomState = null;
+    let isSeeking = false;
+    let latencyOffsetMs = 0;
+    let myClientId = null;
+    let myClientLabel = "This device";
+    let syncedDevices = [];
+    let syncReportTimer = null;
+    let guideHighlightTimer = null;
+
+    // Preloaded Web Audio state
+    let activeBuffer = null;
+    let activeBufferUrl = null;
+    let pendingRawBuffer = null;
+    let pendingRawUrl = null;
+    let loadingUrl = null;
+    let reportedReadyUrl = null;
+    let cachedTracks = [];
+    let cachedQueue = [];
+
+    // Active AudioBufferSourceNode scheduling state (hardware audio clock)
+    let sourceNode = null;
+    let scheduledStartCtxTime = null;
+    let scheduledStartOffsetSec = 0;
+    let isSourcePlaying = false;
+    let awaitingRecalibrateApply = false;
+
+    try {
+      const savedLatency = parseInt(localStorage.getItem("syncwave_latency_ms") || "0", 10);
+      if (isFinite(savedLatency)) {
+        latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
+      }
+    } catch (e) {}
+    function updateLatencyUI() {
+      const signed = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
+      latencySlider.value = String(latencyOffsetMs);
+      latencyValueEl.textContent = signed;
+      if (latencyOffsetMs === 0) {
+        latencyGuideTextEl.textContent = "Neutral — using pure network clock sync.";
+      } else if (latencyOffsetMs < 0) {
+        latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (pulls audio forward if this device sounded behind/late).`;
+      } else {
+        latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (pushes audio back if this device sounded ahead/early).`;
+      }
+      renderSyncSummary();
+    }
+
+    function sendSyncReport() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(
+        JSON.stringify({
+          type: "sync_report",
+          best_rtt_ms: isFinite(bestRttMs) ? bestRttMs : null,
+          clock_offset_ms: isFinite(clockOffsetMs) ? clockOffsetMs : null,
+          latency_offset_ms: latencyOffsetMs,
+        })
+      );
+    }
+
+    function scheduleSyncReport() {
+      if (syncReportTimer) clearTimeout(syncReportTimer);
+      syncReportTimer = setTimeout(() => {
+        syncReportTimer = null;
+        sendSyncReport();
+      }, 150);
+    }
+
+    function highlightSyncGuide() {
+      syncGuideBoxEl.classList.add("highlight");
+      if (guideHighlightTimer) clearTimeout(guideHighlightTimer);
+      guideHighlightTimer = setTimeout(() => {
+        syncGuideBoxEl.classList.remove("highlight");
+        guideHighlightTimer = null;
+      }, 6000);
+    }
+
+    function renderSyncSummary() {
+      myDeviceLabelEl.textContent = myClientId ? `You: ${myClientLabel}` : "Connecting...";
+      deviceSyncListEl.innerHTML = "";
+
+      if (!syncedDevices.length) {
+        syncCompareTextEl.className = "sync-compare";
+        syncCompareTextEl.textContent = "Waiting for device sync stats...";
+        return;
+      }
+
+      const others = syncedDevices.filter((d) => d.id !== myClientId);
+      const myRtt = isFinite(bestRttMs) ? bestRttMs : null;
+
+      if (myRtt !== null && myRtt > 40) {
+        syncCompareTextEl.className = "sync-compare warn";
+        syncCompareTextEl.textContent = `High Wi-Fi RTT (${myRtt.toFixed(1)}ms) on this device — tap ⟳ Sync Now for a cleaner clock sample.`;
+      } else if (others.length === 0) {
+        syncCompareTextEl.className = "sync-compare";
+        syncCompareTextEl.textContent = "Only this device connected. Open on a second device to compare offsets.";
+      } else {
+        const avgOtherLatency =
+          others.reduce((sum, d) => sum + (Number(d.latency_offset_ms) || 0), 0) / others.length;
+        const delta = Math.round(latencyOffsetMs - avgOtherLatency);
+        syncCompareTextEl.className = "sync-compare";
+        if (delta === 0) {
+          syncCompareTextEl.textContent =
+            "Same manual offset as other devices — if you hear an echo, slide LEFT (−) if behind or RIGHT (+) if ahead.";
+        } else if (delta < 0) {
+          syncCompareTextEl.textContent =
+            `Compared to other devices' slider avg (${Math.round(avgOtherLatency)}ms), this device is shifted ${Math.abs(delta)}ms earlier.`;
+        } else {
+          syncCompareTextEl.textContent =
+            `Compared to other devices' slider avg (${Math.round(avgOtherLatency)}ms), this device is shifted ${delta}ms later.`;
+        }
+      }
+
+      syncedDevices.forEach((d) => {
+        const li = document.createElement("li");
+        const isSelf = d.id === myClientId;
+        li.className = "device-sync-item" + (isSelf ? " self" : "");
+
+        const left = document.createElement("span");
+        left.textContent = isSelf ? `${d.label} (You)` : d.label;
+
+        const right = document.createElement("span");
+        const rttNum = typeof d.best_rtt_ms === "number" ? d.best_rtt_ms : null;
+        let rttLabel = "RTT --";
+        if (rttNum !== null) {
+          const quality = rttNum <= 15 ? "Excellent" : rttNum <= 40 ? "Good" : "Noisy";
+          rttLabel = `RTT ${rttNum.toFixed(1)}ms (${quality})`;
+        }
+        const lat = Number(d.latency_offset_ms) || 0;
+        const latText = `${lat > 0 ? "+" : ""}${lat}ms`;
+        right.textContent = `${rttLabel} · Offset ${latText}`;
+
+        li.appendChild(left);
+        li.appendChild(right);
+        deviceSyncListEl.appendChild(li);
+      });
+    }
+
+    updateLatencyUI();
+
+    function nowMs() {
+      return performance.timeOrigin + performance.now();
+    }
+
+    function estimatedServerNowMs() {
+      return nowMs() + clockOffsetMs;
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx && AudioCtx) {
+        audioCtx = new AudioCtx();
+      }
+      return audioCtx;
+    }
+
+    async function unlockAudio() {
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
+      // Play a silent 1-sample buffer to unlock mobile browsers
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (e) {}
+      audioUnlocked = true;
+      unlockBanner.classList.add("hidden");
+
+      // If a track finished downloading before AudioContext was ready, decode it now
+      if (pendingRawBuffer && pendingRawUrl && roomState && roomState.track_url === pendingRawUrl) {
+        await decodePendingBuffer(pendingRawUrl, pendingRawBuffer);
+      }
+    }
+
+    function stopCurrentSource() {
+      if (sourceNode) {
+        const prev = sourceNode;
+        sourceNode = null;
+        prev.onended = null;
+        try {
+          prev.stop();
+        } catch (e) {}
+        try {
+          prev.disconnect();
+        } catch (e) {}
+      }
+      scheduledStartCtxTime = null;
+      isSourcePlaying = false;
+    }
+
+    function getCurrentPlaybackPositionSec() {
+      if (!activeBuffer) return roomState ? roomState.anchor_position_sec : 0;
+      if (isSourcePlaying && scheduledStartCtxTime !== null && audioCtx) {
+        if (audioCtx.currentTime < scheduledStartCtxTime) {
+          return scheduledStartOffsetSec;
+        }
+        return Math.min(
+          activeBuffer.duration,
+          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
+        );
+      }
+      return roomState ? roomState.anchor_position_sec : 0;
+    }
+
+    function sendClientReady(trackUrl, ready) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "client_ready", track_url: trackUrl, ready }));
+        reportedReadyUrl = ready ? trackUrl : null;
+      }
+    }
+
+    function updateRoomCounts(msg) {
+      const total = msg.total_count !== undefined ? msg.total_count : msg.client_count;
+      if (total !== undefined) {
+        clientCountEl.textContent = `${total} device${total === 1 ? "" : "s"} connected`;
+      }
+      if (msg.ready_count !== undefined && total !== undefined) {
+        readyCountEl.textContent = `${msg.ready_count}/${total} devices ready`;
+      }
+    }
+
+    function sendPing() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping", client_send_ms: nowMs() }));
+      }
+    }
+
+    function burstCalibrateClock() {
+      bestRttMs = Infinity;
+      for (let i = 0; i < 10; i++) {
+        setTimeout(sendPing, i * 35);
+      }
+    }
+
+    async function decodePendingBuffer(url, arrayBuf) {
+      const ctx = ensureAudioContext();
+      if (!ctx) return false;
+      try {
+        syncStatusEl.textContent = "Decoding track into memory...";
+        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+        if (roomState && roomState.track_url !== url) return false;
+
+        activeBuffer = decoded;
+        activeBufferUrl = url;
+        pendingRawBuffer = null;
+        pendingRawUrl = null;
+        loadingUrl = null;
+
+        seekBar.max = decoded.duration;
+        durationTimeEl.textContent = formatTime(decoded.duration);
+        sendClientReady(url, true);
+        renderTracks();
+
+        if (roomState && roomState.track_url === url) {
+          applyRoomState(roomState);
+        }
+        return true;
+      } catch (e) {
+        // Keep raw buffer so we can retry after user gesture if browser required unlock first
+        pendingRawBuffer = arrayBuf;
+        pendingRawUrl = url;
+        loadingUrl = null;
+        syncStatusEl.textContent = audioUnlocked
+          ? "Failed to decode audio file"
+          : "Tap 'Join Sync Session' to finish loading audio";
+        sendClientReady(url, false);
+        return false;
+      }
+    }
+
+    async function preloadTrack(url) {
+      if (!url) {
+        stopCurrentSource();
+        activeBuffer = null;
+        activeBufferUrl = null;
+        pendingRawBuffer = null;
+        pendingRawUrl = null;
+        loadingUrl = null;
+        reportedReadyUrl = null;
+        durationTimeEl.textContent = "0:00";
+        currentTimeEl.textContent = "0:00";
+        seekBar.value = 0;
+        return;
+      }
+
+      if (activeBufferUrl === url && activeBuffer) {
+        if (reportedReadyUrl !== url) {
+          sendClientReady(url, true);
+        }
+        return;
+      }
+
+      if (loadingUrl === url) return;
+
+      stopCurrentSource();
+      activeBuffer = null;
+      activeBufferUrl = null;
+      pendingRawBuffer = null;
+      pendingRawUrl = null;
+      loadingUrl = url;
+      sendClientReady(url, false);
+      syncStatusEl.textContent = "Downloading full track to RAM...";
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrayBuf = await res.arrayBuffer();
+        if (loadingUrl !== url || (roomState && roomState.track_url !== url)) return;
+        await decodePendingBuffer(url, arrayBuf);
+      } catch (e) {
+        if (loadingUrl === url) {
+          loadingUrl = null;
+          syncStatusEl.textContent = "Error downloading track";
+          sendClientReady(url, false);
+        }
+      }
+    }
+
+    joinBtn.addEventListener("click", async () => {
+      await unlockAudio();
+      burstCalibrateClock();
+      if (roomState) applyRoomState(roomState);
+    });
+
+    function connectWS() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+      ws.onopen = () => {
+        connDot.classList.add("connected");
+        reportedReadyUrl = null;
+        burstCalibrateClock();
+        scheduleSyncReport();
+      };
+
+      ws.onclose = () => {
+        connDot.classList.remove("connected");
+        reportedReadyUrl = null;
+        setTimeout(connectWS, 1500);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "welcome") {
+          myClientId = msg.client_id;
+          myClientLabel = msg.client_label || `Device #${msg.client_id}`;
+          renderSyncSummary();
+        } else if (msg.type === "sync_summary") {
+          syncedDevices = Array.isArray(msg.devices) ? msg.devices : [];
+          renderSyncSummary();
+        } else if (msg.type === "pong") {
+          const recvMs = nowMs();
+          const sendMs = msg.client_send_ms;
+          const rtt = recvMs - sendMs;
+          const serverMidMs = (msg.server_recv_ms + msg.server_send_ms) / 2;
+          const clientMidMs = (sendMs + recvMs) / 2;
+          const offset = serverMidMs - clientMidMs;
+
+          let improved = false;
+          if (rtt < bestRttMs) {
+            bestRttMs = rtt;
+            clockOffsetMs = offset;
+            improved = true;
+            scheduleSyncReport();
+          }
+          syncMetricsEl.textContent = `Best RTT: ${bestRttMs.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+
+          // If a manual recalibration improved our clock offset during a future-start countdown,
+          // re-schedule on the hardware clock before playback begins.
+          if (
+            improved &&
+            awaitingRecalibrateApply &&
+            roomState &&
+            roomState.is_playing &&
+            audioUnlocked &&
+            audioCtx &&
+            scheduledStartCtxTime !== null &&
+            audioCtx.currentTime < scheduledStartCtxTime - 0.15
+          ) {
+            applyRoomState(roomState);
+          }
+        } else if (msg.type === "recalibrate") {
+          awaitingRecalibrateApply = true;
+          highlightSyncGuide();
+          syncStatusEl.textContent = "Recalibrating clocks (10-ping burst)...";
+          burstCalibrateClock();
+        } else if (msg.type === "state") {
+          roomState = msg;
+          if (Array.isArray(msg.queue)) {
+            cachedQueue = msg.queue;
+            renderQueue();
+          }
+          updateRoomCounts(msg);
+          applyRoomState(msg);
+          renderTracks();
+        } else if (msg.type === "clients") {
+          updateRoomCounts(msg);
+        } else if (msg.type === "queue_updated") {
+          cachedQueue = msg.queue || [];
+          renderQueue();
+        } else if (msg.type === "tracks_updated") {
+          cachedTracks = msg.tracks;
+          renderTracks();
+        }
+      };
+    }
+
+    function applyRoomState(state) {
+      trackTitleEl.textContent = state.track_name || "No track selected";
+
+      if (!state.track_url) {
+        preloadTrack(null);
+        syncStatusEl.textContent = "No track selected";
+        return;
+      }
+
+      if (activeBufferUrl !== state.track_url || !activeBuffer) {
+        preloadTrack(state.track_url);
+        return;
+      }
+
+      if (reportedReadyUrl !== state.track_url) {
+        sendClientReady(state.track_url, true);
+      }
+
+      seekBar.max = activeBuffer.duration;
+      durationTimeEl.textContent = formatTime(activeBuffer.duration);
+
+      if (!state.is_playing) {
+        awaitingRecalibrateApply = false;
+        stopCurrentSource();
+        const pausedPos = Math.max(0, Math.min(state.anchor_position_sec, activeBuffer.duration));
+        scheduledStartOffsetSec = pausedPos;
+        if (!isSeeking) {
+          seekBar.value = pausedPos;
+          currentTimeEl.textContent = formatTime(pausedPos);
+        }
+        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused (Ready)";
+        return;
+      }
+
+      if (!audioUnlocked) {
+        stopCurrentSource();
+        syncStatusEl.textContent = "Playing on room — tap 'Join Sync Session' above!";
+        return;
+      }
+
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+
+      stopCurrentSource();
+
+      const srvNow = estimatedServerNowMs();
+      const rawDelaySec = (state.anchor_server_ms - srvNow) / 1000.0;
+      const delaySeconds = rawDelaySec + latencyOffsetMs / 1000.0;
+
+      let startCtxTime;
+      let offsetSeconds;
+
+      if (delaySeconds > 0) {
+        startCtxTime = ctx.currentTime + delaySeconds;
+        offsetSeconds = Math.max(0, state.anchor_position_sec);
+      } else {
+        startCtxTime = ctx.currentTime;
+        offsetSeconds = Math.max(0, state.anchor_position_sec + (-delaySeconds));
+      }
+
+      if (offsetSeconds >= activeBuffer.duration) {
+        scheduledStartOffsetSec = activeBuffer.duration;
+        seekBar.value = activeBuffer.duration;
+        currentTimeEl.textContent = formatTime(activeBuffer.duration);
+        syncStatusEl.textContent = "Track finished";
+        return;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = activeBuffer;
+      src.connect(ctx.destination);
+      src.start(startCtxTime, offsetSeconds);
+
+      sourceNode = src;
+      scheduledStartCtxTime = startCtxTime;
+      scheduledStartOffsetSec = offsetSeconds;
+      isSourcePlaying = true;
+
+      src.onended = () => {
+        if (sourceNode === src) {
+          sourceNode = null;
+          scheduledStartCtxTime = null;
+          isSourcePlaying = false;
+          awaitingRecalibrateApply = false;
+          syncStatusEl.textContent = "Track finished";
+        }
+      };
+
+      updatePlaybackUI();
+    }
+
+    function updatePlaybackUI() {
+      if (!activeBuffer || !roomState || !roomState.is_playing || !isSourcePlaying || !audioCtx || scheduledStartCtxTime === null) {
+        return;
+      }
+
+      const remainingSec = scheduledStartCtxTime - audioCtx.currentTime;
+      if (remainingSec > 0) {
+        const prefix = roomState.force_sync ? "Re-syncing in" : "Starting in";
+        syncStatusEl.textContent = `${prefix} ${remainingSec.toFixed(1)}s...`;
+        if (!isSeeking) {
+          seekBar.value = scheduledStartOffsetSec;
+          currentTimeEl.textContent = formatTime(scheduledStartOffsetSec);
+        }
+      } else {
+        awaitingRecalibrateApply = false;
+        const pos = Math.min(
+          activeBuffer.duration,
+          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
+        );
+        syncStatusEl.textContent = roomState.force_sync ? "Force Synced (Live)" : "Synced (Live)";
+        if (!isSeeking) {
+          seekBar.value = pos;
+          currentTimeEl.textContent = formatTime(pos);
+        }
+      }
+    }
+
+    // UI-only refresh timer for countdown and progress bar (never triggers audio start)
+    setInterval(updatePlaybackUI, 80);
+
+    playBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        let pos = getCurrentPlaybackPositionSec();
+        if (activeBuffer && pos >= activeBuffer.duration - 0.1) {
+          pos = 0;
+        }
+        ws.send(JSON.stringify({ type: "play", position_sec: pos }));
+      }
+    });
+
+    pauseBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "pause", position_sec: getCurrentPlaybackPositionSec() }));
+      }
+    });
+
+    nextBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
+        ws.send(JSON.stringify({ type: "play_next" }));
+      }
+    });
+
+    clearQueueBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
+        ws.send(JSON.stringify({ type: "queue_clear" }));
+      }
+    });
+
+    syncNowBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        syncNowBtn.disabled = true;
+        syncNowBtn.textContent = "Syncing...";
+        syncStatusEl.textContent = "Requesting server-wide re-sync...";
+        ws.send(JSON.stringify({ type: "sync_now" }));
+        setTimeout(() => {
+          syncNowBtn.disabled = false;
+          syncNowBtn.textContent = "⟳ Sync Now";
+        }, 800);
+      }
+    });
+
+    function applyLatencyOffset(value, reschedule = false) {
+      latencyOffsetMs = Math.max(-100, Math.min(100, Math.round(value)));
+      updateLatencyUI();
+      try {
+        localStorage.setItem("syncwave_latency_ms", String(latencyOffsetMs));
+      } catch (e) {}
+      scheduleSyncReport();
+      if (reschedule && roomState && roomState.is_playing && activeBuffer && audioUnlocked) {
+        applyRoomState(roomState);
+      }
+    }
+
+    latencySlider.addEventListener("input", () => {
+      applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, false);
+    });
+
+    latencySlider.addEventListener("change", () => {
+      applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, true);
+    });
+
+    nudgeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const delta = parseInt(btn.getAttribute("data-delta"), 10) || 0;
+        applyLatencyOffset(latencyOffsetMs + delta, true);
+      });
+    });
+
+    latencyResetBtn.addEventListener("click", () => {
+      applyLatencyOffset(0, true);
+    });
+
+    seekBar.addEventListener("input", () => {
+      isSeeking = true;
+      currentTimeEl.textContent = formatTime(parseFloat(seekBar.value));
+    });
+
+    seekBar.addEventListener("change", () => {
+      isSeeking = false;
+      const pos = parseFloat(seekBar.value);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "seek", position_sec: pos }));
+      }
+    });
+
+    async function fetchTracks() {
+      const res = await fetch("/api/tracks");
+      const data = await res.json();
+      cachedTracks = data.tracks || [];
+      renderTracks();
+    }
+
+    function renderQueue() {
+      queueListEl.innerHTML = "";
+      queueCountEl.textContent = `${cachedQueue.length} queued`;
+      nextBtn.disabled = cachedQueue.length === 0;
+      clearQueueBtn.disabled = cachedQueue.length === 0;
+
+      if (cachedQueue.length === 0) {
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.style.color = "var(--muted)";
+        li.style.cursor = "default";
+        li.textContent = "Queue is empty. Upload a song or click + Queue below.";
+        queueListEl.appendChild(li);
+        return;
+      }
+
+      cachedQueue.forEach((item, idx) => {
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.title = "Click to load this track now";
+
+        const indexSpan = document.createElement("span");
+        indexSpan.className = "queue-index";
+        indexSpan.textContent = `${idx + 1}.`;
+        li.appendChild(indexSpan);
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "track-name";
+        nameSpan.textContent = item.name;
+        li.appendChild(nameSpan);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "mini-btn danger";
+        removeBtn.textContent = "×";
+        removeBtn.title = "Remove from queue";
+        removeBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_remove", id: item.id }));
+          }
+        };
+        actions.appendChild(removeBtn);
+        li.appendChild(actions);
+
+        li.onclick = async () => {
+          if (!audioUnlocked) {
+            await unlockAudio();
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_play_item", id: item.id }));
+          }
+        };
+        queueListEl.appendChild(li);
+      });
+    }
+
+    function renderTracks() {
+      trackListEl.innerHTML = "";
+      if (cachedTracks.length === 0) {
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.style.color = "var(--muted)";
+        li.style.cursor = "default";
+        li.textContent = "No tracks yet. Upload an audio file above!";
+        trackListEl.appendChild(li);
+        return;
+      }
+      cachedTracks.forEach((t) => {
+        const li = document.createElement("li");
+        const isActive = roomState && roomState.track_url === t.url;
+        li.className = "track-item" + (isActive ? " active" : "");
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "track-name";
+        nameSpan.textContent = t.name;
+        li.appendChild(nameSpan);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
+
+        if (isActive) {
+          const badge = document.createElement("span");
+          badge.className = "badge";
+          badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
+          actions.appendChild(badge);
+        }
+
+        const queueBtn = document.createElement("button");
+        queueBtn.type = "button";
+        queueBtn.className = "mini-btn";
+        queueBtn.textContent = "+ Queue";
+        queueBtn.title = "Add to Up Next queue without interrupting playback";
+        queueBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+            showUploadStatus(`Added "${t.name}" to Up Next queue.`, false, 2500);
+          }
+        };
+        actions.appendChild(queueBtn);
+        li.appendChild(actions);
+
+        li.onclick = async () => {
+          if (!audioUnlocked) {
+            await unlockAudio();
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));
+          }
+        };
+        trackListEl.appendChild(li);
+      });
+    }
+
+    let uploadStatusTimer = null;
+
+    function showUploadStatus(text, isError = false, clearAfterMs = 4000) {
+      if (uploadStatusTimer) {
+        clearTimeout(uploadStatusTimer);
+        uploadStatusTimer = null;
+      }
+      uploadStatusEl.style.color = isError ? "var(--amber)" : "var(--green)";
+      uploadStatusEl.textContent = text;
+      if (clearAfterMs > 0) {
+        uploadStatusTimer = setTimeout(() => {
+          uploadStatusEl.textContent = "";
+          uploadStatusTimer = null;
+        }, clearAfterMs);
+      }
+    }
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      showUploadStatus(`Uploading "${file.name}"...`, false, 0);
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        showUploadStatus(
+          data.selected
+            ? `Uploaded "${data.name}" — ready to play.`
+            : `Uploaded "${data.name}" & added to Up Next queue (playback uninterrupted).`
+        );
+      } catch (err) {
+        showUploadStatus("Upload failed. Please try again.", true);
+      }
+      fileInput.value = "";
+    });
+
+    renderQueue();
+    fetchTracks();
+    connectWS();
+  </script>
+</body>
+</html>
