@@ -455,6 +455,95 @@
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .invite-btn {
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+      background: rgba(108, 92, 231, 0.16);
+      color: #d7d2ff;
+      border: 1px solid var(--accent);
+      white-space: nowrap;
+    }
+    .invite-btn:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 13, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-header h3 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .qr-frame {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .qr-frame img {
+      width: 210px;
+      height: 210px;
+      display: block;
+    }
+    .invite-url-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .invite-url-box {
+      flex: 1;
+      min-width: 0;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
+    .invite-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -465,12 +554,32 @@
         <div id="connDot" class="dot"></div>
         <span>SyncWave LAN</span>
       </div>
-      <div class="stats">
-        <div id="clientCount">1 device connected</div>
-        <div id="readyCount">0/1 devices ready</div>
-        <div id="syncMetrics">Clock offset: calibrating...</div>
+      <div class="header-right">
+        <div class="stats">
+          <div id="clientCount">1 device connected</div>
+          <div id="readyCount">0/1 devices ready</div>
+          <div id="syncMetrics">Clock offset: calibrating...</div>
+        </div>
+        <button id="inviteBtn" type="button" class="invite-btn" title="Show QR code to invite guests">Invite / QR</button>
       </div>
     </header>
+
+    <div id="inviteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="inviteModalTitle">Invite Guests</h3>
+          <button id="closeInviteBtn" type="button" class="mini-btn" aria-label="Close">×</button>
+        </div>
+        <div class="qr-frame">
+          <img id="inviteQrImg" alt="Scan QR code to join SyncWave LAN" />
+        </div>
+        <div class="invite-url-row">
+          <div id="inviteUrlText" class="invite-url-box">Loading host URL...</div>
+          <button id="copyInviteBtn" type="button" class="mini-btn">Copy Link</button>
+        </div>
+        <p class="invite-note">Guests can scan with their normal camera to join in the browser — no app install needed.</p>
+      </div>
+    </div>
 
     <div id="unlockBanner" class="card unlock-banner">
       <p>Browsers require one tap before synchronized audio can play automatically.</p>
@@ -600,6 +709,63 @@
     const searchSongBtn = document.getElementById("searchSongBtn");
     const importStatusEl = document.getElementById("importStatus");
     const searchResultsEl = document.getElementById("searchResults");
+    const inviteBtn = document.getElementById("inviteBtn");
+    const inviteModal = document.getElementById("inviteModal");
+    const closeInviteBtn = document.getElementById("closeInviteBtn");
+    const inviteQrImg = document.getElementById("inviteQrImg");
+    const inviteUrlTextEl = document.getElementById("inviteUrlText");
+    const copyInviteBtn = document.getElementById("copyInviteBtn");
+
+    let currentInviteUrl = "";
+
+    async function openInviteModal() {
+      inviteModal.classList.remove("hidden");
+      inviteQrImg.src = `/api/qr?t=${Date.now()}`;
+      inviteUrlTextEl.textContent = "Loading host URL...";
+      copyInviteBtn.textContent = "Copy Link";
+      try {
+        const res = await fetch("/api/info");
+        const data = await res.json();
+        currentInviteUrl = data.url || location.origin;
+        inviteUrlTextEl.textContent = currentInviteUrl;
+      } catch (e) {
+        currentInviteUrl = location.origin;
+        inviteUrlTextEl.textContent = currentInviteUrl;
+      }
+    }
+
+    function closeInviteModal() {
+      inviteModal.classList.add("hidden");
+    }
+
+    inviteBtn.addEventListener("click", openInviteModal);
+    closeInviteBtn.addEventListener("click", closeInviteModal);
+    inviteModal.addEventListener("click", (e) => {
+      if (e.target === inviteModal) closeInviteModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !inviteModal.classList.contains("hidden")) {
+        closeInviteModal();
+      }
+    });
+    copyInviteBtn.addEventListener("click", async () => {
+      const urlToCopy = currentInviteUrl || location.origin;
+      try {
+        await navigator.clipboard.writeText(urlToCopy);
+        copyInviteBtn.textContent = "Copied!";
+      } catch (e) {
+        const helper = document.createElement("textarea");
+        helper.value = urlToCopy;
+        document.body.appendChild(helper);
+        helper.select();
+        document.execCommand("copy");
+        document.body.removeChild(helper);
+        copyInviteBtn.textContent = "Copied!";
+      }
+      setTimeout(() => {
+        copyInviteBtn.textContent = "Copy Link";
+      }, 1800);
+    });
 
     let isImporting = false;
 
