@@ -2,19 +2,41 @@ package com.apcreationz.beatsync;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.yausername.ffmpeg.FFmpeg;
+import com.yausername.youtubedl_android.YoutubeDL;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
+    private static final String TAG = "SyncWaveMain";
+    private static volatile boolean ytDlpInitialized = false;
+
+    public static boolean isYtDlpReady() {
+        return ytDlpInitialized;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(BeatSyncHostPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+
+        // Initialize embedded yt-dlp and ffmpeg on a background thread so UI stays responsive.
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                YoutubeDL.getInstance().init(getApplicationContext());
+                FFmpeg.getInstance().init(getApplicationContext());
+                ytDlpInitialized = true;
+                Log.i(TAG, "youtubedl-android and FFmpeg initialized successfully.");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to initialize youtubedl-android / FFmpeg", e);
+            }
+        });
 
         getBridge().getWebView().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override

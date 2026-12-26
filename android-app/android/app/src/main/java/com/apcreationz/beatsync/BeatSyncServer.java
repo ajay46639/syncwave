@@ -7,6 +7,7 @@ import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -16,6 +17,10 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import com.yausername.ffmpeg.FFmpeg;
+import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDLRequest;
+import com.yausername.youtubedl_android.YoutubeDLResponse;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -112,6 +117,7 @@ public class BeatSyncServer extends NanoWSD {
     private final Object stateLock = new Object();
     private final ConcurrentHashMap<BeatSyncWebSocket, ClientInfo> clients = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, DeviceTrack> deviceTracks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Double> durationCache = new ConcurrentHashMap<>();
     private final List<QueueItem> queue = new ArrayList<>();
 
     private String trackUrl = null;
@@ -127,11 +133,13 @@ public class BeatSyncServer extends NanoWSD {
         super("0.0.0.0", port);
         this.context = context.getApplicationContext();
         this.boundPort = port;
-        this.musicDir = new File(this.context.getFilesDir(), "beatsync_music");
+        // Permanent internal storage directory (never auto-deleted on app close).
+        this.musicDir = new File(this.context.getFilesDir(), "music");
         if (!this.musicDir.exists()) {
             //noinspection ResultOfMethodCallIgnored
             this.musicDir.mkdirs();
         }
+        migrateLegacyMusicDir();
         // Pre-select the first existing local track if any
         List<File> existing = listAudioFiles();
         if (!existing.isEmpty()) {
@@ -139,6 +147,205 @@ public class BeatSyncServer extends NanoWSD {
             this.trackUrl = "/music/" + first.getName();
             this.trackName = first.getName();
         }
+    }
+
+    private void migrateLegacyMusicDir() {
+        File legacyDir = new File(this.context.getFilesDir(), "beatsync_music");
+        if (!legacyDir.isDirectory()) {
+            return;
+        }
+        File[] legacyFiles = legacyDir.listFiles();
+        if (legacyFiles == null) {
+            return;
+        }
+        for (File src : legacyFiles) {
+            if (!src.isFile()) continue;
+            File dst = new File(this.musicDir, src.getName());
+            if (!dst.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                src.renameTo(dst);
+            }
+        }
+    }
+
+    public static File getPermanentMusicDir(Context ctx) {
+        File dir = new File(ctx.getApplicationContext().getFilesDir(), "music");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private static void ensureYtDlpInitialized(Context ctx) throws Exception {
+        if (!MainActivity.isYtDlpReady()) {
+            YoutubeDL.getInstance().init(ctx.getApplicationContext());
+            FFmpeg.getInstance().init(ctx.getApplicationContext());
+        }
+    }
+
+    public static File downloadAudioWithYtDlp(Context ctx, File targetDir, String url) throws Exception {
+        if (!targetDir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            targetDir.mkdirs();
+        }
+        ensureYtDlpInitialized(ctx);
+
+        YoutubeDLRequest request = new YoutubeDLRequest(url);
+        request.addOption("-f", "bestaudio/best");
+        request.addOption("-x");
+        request.addOption("--audio-format", "mp3");
+        request.addOption("--audio-quality", "192K");
+        request.addOption("--no-playlist");
+        request.addOption("--restrict-filenames");
+        request.addOption("--no-warnings");
+        request.addOption("-o", new File(targetDir, "%(title).80B.%(ext)s").getAbsolutePath());
+        request.addOption("--print", "after_move:filepath");
+
+        long startedAt = System.currentTimeMillis() - 1000L;
+        YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
+        String out = response.getOut();
+        if (out != null && !out.trim().isEmpty()) {
+            String[] lines = out.trim().split("\\r?\\n");
+            for (int i = lines.length - 1; i >= 0; i--) {
+                String line = lines[i].trim();
+                if (!line.isEmpty()) {
+                    File candidate = new File(line);
+                    if (candidate.isFile()) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        // Fallback: pick the most recently modified audio file in targetDir.
+        File[] files = targetDir.listFiles();
+        File newest = null;
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                if (f.lastModified() >= startedAt && (newest == null || f.lastModified() > newest.lastModified())) {
+                    newest = f;
+                }
+            }
+        }
+        if (newest != null) {
+            return newest;
+        }
+        throw new IOException("Downloaded file could not be located in " + targetDir.getName());
+    }
+
+    public static JSONArray searchWithYtDlp(Context ctx, String query) throws Exception {
+        ensureYtDlpInitialized(ctx);
+        YoutubeDLRequest request = new YoutubeDLRequest("ytsearch5:" + query);
+        request.addOption("--flat-playlist");
+        request.addOption("--dump-json");
+        request.addOption("--no-warnings");
+        request.addOption("--skip-download");
+
+        YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
+        JSONArray results = new JSONArray();
+        String out = response.getOut();
+        if (out == null || out.trim().isEmpty()) {
+            return results;
+        }
+        String[] lines = out.split("\\r?\\n");
+        for (String rawLine : lines) {
+            if (results.length() >= 5) break;
+            String line = rawLine.trim();
+            if (!line.startsWith("{")) continue;
+            try {
+                JSONObject entry = new JSONObject(line);
+                String title = entry.optString("title", "Untitled");
+                String entryUrl = entry.optString("webpage_url", entry.optString("url", ""));
+                if (!entryUrl.isEmpty() && !entryUrl.startsWith("http://") && !entryUrl.startsWith("https://")) {
+                    String videoId = entry.optString("id", entryUrl);
+                    entryUrl = "https://www.youtube.com/watch?v=" + videoId;
+                }
+                if (entryUrl.isEmpty()) continue;
+                JSONObject item = new JSONObject();
+                item.put("title", title);
+                item.put("url", entryUrl);
+                if (entry.has("duration") && !entry.isNull("duration")) {
+                    item.put("duration", entry.optDouble("duration"));
+                } else {
+                    item.put("duration", JSONObject.NULL);
+                }
+                results.put(item);
+            } catch (JSONException ignored) {
+            }
+        }
+        return results;
+    }
+
+    private Double probeDurationSec(File file) {
+        String key = file.getName() + ":" + file.length() + ":" + file.lastModified();
+        Double cached = durationCache.get(key);
+        if (cached != null) {
+            return cached >= 0 ? cached : null;
+        }
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(file.getAbsolutePath());
+            String durStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (durStr != null && !durStr.isEmpty()) {
+                double sec = Double.parseDouble(durStr) / 1000.0;
+                double rounded = Math.round(sec * 100.0) / 100.0;
+                durationCache.put(key, rounded);
+                return rounded;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
+        }
+        durationCache.put(key, -1.0);
+        return null;
+    }
+
+    private JSONObject buildStoragePayload() {
+        JSONArray arr = new JSONArray();
+        long totalBytes = 0L;
+        for (File f : listAudioFiles()) {
+            try {
+                long size = f.length();
+                totalBytes += size;
+                Double dur = probeDurationSec(f);
+                JSONObject obj = new JSONObject();
+                obj.put("name", f.getName());
+                obj.put("url", "/music/" + f.getName());
+                obj.put("size_bytes", size);
+                obj.put("duration_sec", dur != null ? dur : JSONObject.NULL);
+                obj.put("modified_ms", f.lastModified());
+                obj.put("source", "host");
+                arr.put(obj);
+            } catch (JSONException ignored) {
+            }
+        }
+        for (DeviceTrack dt : scanDeviceMusic()) {
+            try {
+                totalBytes += dt.sizeBytes;
+                JSONObject obj = new JSONObject();
+                obj.put("name", dt.name);
+                obj.put("url", dt.url);
+                obj.put("size_bytes", dt.sizeBytes);
+                obj.put("duration_sec", dt.durationSec > 0 ? dt.durationSec : JSONObject.NULL);
+                obj.put("modified_ms", dt.modifiedMs);
+                obj.put("source", "device");
+                arr.put(obj);
+            } catch (JSONException ignored) {
+            }
+        }
+        JSONObject resp = new JSONObject();
+        try {
+            resp.put("tracks", arr);
+            resp.put("total_bytes", totalBytes);
+            resp.put("count", arr.length());
+        } catch (JSONException ignored) {
+        }
+        return resp;
     }
 
     public int getPort() {
@@ -563,6 +770,10 @@ public class BeatSyncServer extends NanoWSD {
             return newFixedLengthResponse(Response.Status.OK, "application/json", obj.toString());
         }
 
+        if (Method.GET.equals(method) && "/api/storage".equals(uri)) {
+            return newFixedLengthResponse(Response.Status.OK, "application/json", buildStoragePayload().toString());
+        }
+
         if (Method.DELETE.equals(method) && uri.startsWith("/api/tracks/")) {
             return handleDeleteTrack(uri.substring("/api/tracks/".length()));
         }
@@ -586,11 +797,12 @@ public class BeatSyncServer extends NanoWSD {
             return handleUpload(session);
         }
 
-        if ("/api/import-url".equals(uri) || "/api/search".equals(uri)) {
-            return jsonError(
-                    Response.Status.NOT_IMPLEMENTED,
-                    "yt-dlp URL import/search is only available on PC/Termux hosts. Use + Upload Audio on Android Host."
-            );
+        if (Method.POST.equals(method) && "/api/import-url".equals(uri)) {
+            return handleImportUrl(session);
+        }
+
+        if (Method.GET.equals(method) && "/api/search".equals(uri)) {
+            return handleSearch(session);
         }
 
         return jsonError(Response.Status.NOT_FOUND, "Not Found");
@@ -718,6 +930,83 @@ public class BeatSyncServer extends NanoWSD {
         } catch (JSONException ignored) {
         }
         return newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString());
+    }
+
+    private Response handleImportUrl(IHTTPSession session) {
+        Map<String, String> body = new HashMap<>();
+        try {
+            session.parseBody(body);
+        } catch (Exception e) {
+            return jsonError(Response.Status.BAD_REQUEST, "Invalid request body: " + e.getMessage());
+        }
+        String rawJson = body.get("postData");
+        String url = "";
+        if (rawJson != null && !rawJson.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(rawJson);
+                url = obj.optString("url", "").trim();
+            } catch (JSONException e) {
+                return jsonError(Response.Status.BAD_REQUEST, "Invalid JSON payload.");
+            }
+        }
+        if (url.isEmpty() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+            return jsonError(Response.Status.BAD_REQUEST, "Please provide a valid http:// or https:// URL.");
+        }
+
+        File saved;
+        try {
+            saved = downloadAudioWithYtDlp(context, musicDir, url);
+        } catch (Exception e) {
+            Log.e(TAG, "Import URL failed", e);
+            return jsonError(Response.Status.INTERNAL_ERROR, "Import failed: " + e.getMessage());
+        }
+
+        String filename = saved.getName();
+        String importedUrl = "/music/" + filename;
+        boolean selectedImmediately = false;
+        synchronized (stateLock) {
+            if (!isPlaying && trackUrl == null) {
+                trackUrl = importedUrl;
+                trackName = filename;
+                isPlaying = false;
+                autoPlayPending = false;
+                anchorPositionSec = 0.0;
+                anchorServerMs = nowMs();
+                resetReadinessLocked();
+                selectedImmediately = true;
+            }
+        }
+
+        broadcastText(buildTracksUpdatedPayload());
+        if (selectedImmediately) {
+            broadcastText(buildStatePayload(false));
+        }
+
+        JSONObject resp = new JSONObject();
+        try {
+            resp.put("status", "ok");
+            resp.put("name", filename);
+            resp.put("url", importedUrl);
+        } catch (JSONException ignored) {
+        }
+        return newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString());
+    }
+
+    private Response handleSearch(IHTTPSession session) {
+        List<String> qList = session.getParameters().get("q");
+        String query = (qList != null && !qList.isEmpty() && qList.get(0) != null) ? qList.get(0).trim() : "";
+        if (query.isEmpty()) {
+            return jsonError(Response.Status.BAD_REQUEST, "Search query cannot be empty.");
+        }
+        try {
+            JSONArray results = searchWithYtDlp(context, query);
+            JSONObject resp = new JSONObject();
+            resp.put("results", results);
+            return newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString());
+        } catch (Exception e) {
+            Log.e(TAG, "Search failed", e);
+            return jsonError(Response.Status.INTERNAL_ERROR, "Search failed: " + e.getMessage());
+        }
     }
 
     private Response handleDeleteTrack(String rawName) {

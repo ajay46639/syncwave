@@ -12,8 +12,15 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.ServerSocket;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "BeatSyncHost",
@@ -24,6 +31,7 @@ import java.net.ServerSocket;
 )
 public class BeatSyncHostPlugin extends Plugin {
     private static BeatSyncServer serverInstance = null;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private String getAudioAlias() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? "audioMedia" : "audioLegacy";
@@ -55,6 +63,72 @@ public class BeatSyncHostPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void importUrlLocal(PluginCall call) {
+        String url = call.getString("url", "");
+        String uploadToHostUrl = call.getString("uploadToHostUrl", "");
+        if (url == null || url.trim().isEmpty()) {
+            call.reject("Missing 'url' parameter.");
+            return;
+        }
+        final String targetUrl = url.trim();
+        final String hostUrl = uploadToHostUrl != null ? uploadToHostUrl.trim().replaceAll("/+$", "") : "";
+
+        executor.execute(() -> {
+            try {
+                File musicDir = BeatSyncServer.getPermanentMusicDir(getContext());
+                File saved = BeatSyncServer.downloadAudioWithYtDlp(getContext(), musicDir, targetUrl);
+                boolean uploaded = false;
+
+                if (!hostUrl.isEmpty() && (hostUrl.startsWith("http://") || hostUrl.startsWith("https://"))) {
+                    if (serverInstance == null || !hostUrl.equals(serverInstance.getLanUrl())) {
+                        uploaded = uploadFileToHost(hostUrl + "/api/upload", saved);
+                    }
+                }
+
+                if (serverInstance != null) {
+                    serverInstance.broadcastTracksUpdated();
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("status", "ok");
+                ret.put("name", saved.getName());
+                ret.put("path", saved.getAbsolutePath());
+                ret.put("uploaded", uploaded);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Local import failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    private boolean uploadFileToHost(String endpointUrl, File file) throws IOException {
+        String boundary = "----SyncWaveBoundary" + System.currentTimeMillis();
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
+        conn.setDoOutput(true);
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(60000);
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+
+        try (DataOutputStream out = new DataOutputStream(conn.getOutputStream());
+             FileInputStream in = new FileInputStream(file)) {
+            out.writeBytes("--" + boundary + "\r\n");
+            out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"" + file.getName() + "\"\r\n");
+            out.writeBytes("Content-Type: audio/mpeg\r\n\r\n");
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            out.writeBytes("\r\n--" + boundary + "--\r\n");
+            out.flush();
+        }
+        int code = conn.getResponseCode();
+        conn.disconnect();
+        return code >= 200 && code < 300;
+    }
+
     private static int choosePort(int preferred) {
         try (ServerSocket socket = new ServerSocket(preferred)) {
             socket.setReuseAddress(true);
@@ -83,7 +157,6 @@ public class BeatSyncHostPlugin extends Plugin {
             serverInstance = server;
             call.resolve(buildStatusObject(true));
         } catch (IOException e) {
-            // Retry once on an ephemeral free port
             try {
                 int fallbackPort = choosePort(0);
                 BeatSyncServer server = new BeatSyncServer(getContext(), fallbackPort);
