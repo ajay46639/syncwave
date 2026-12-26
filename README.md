@@ -1,40 +1,203 @@
-# SyncWave (Local Network Python Edition)
+<p align="center">
+  <img src="static/logo.png" alt="SyncWave Logo" width="112" height="112" />
+</p>
 
-Synchronized multi-device audio playback over your local Wi-Fi/LAN using a lightweight Python server.
+<h1 align="center">SyncWave</h1>
 
-## Hosting & Joining
+<p align="center">
+  <strong>Low-latency, multi-device synchronized audio playback over your local Wi-Fi / LAN.</strong><br />
+  No cloud, no accounts, no laggy browser streaming — just preload into RAM and play in lockstep on the hardware audio clock.
+</p>
 
-- **PC Host (Windows):** Run `start.bat` (or `python -m pip install -r requirements.txt` then `python server.py`).
-- **PC Host (Mac / Linux):** Run `bash start.sh`.
-- **Android Phone Host (Termux):** Run `bash start-termux.sh` (installs `python`, `ffmpeg`, and Python packages via `python -m pip install -r requirements.txt`, then starts `server.py`).
-- **Guests (Zero Install):** Scan the QR code printed in the host terminal or click **Invite / QR** in the top header and scan with any phone camera to join directly in the browser.
-- **Auto-Discovery (mDNS):** The server advertises `_beatsync._tcp.local.` via Zeroconf when supported by your LAN/OS (gracefully skipped if multicast is blocked).
+<p align="center">
+  <a href="https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk">
+    <img src="https://img.shields.io/badge/Download-Android%20APK%20(29.8%20MB)-00d2a0?style=for-the-badge&logo=android&logoColor=06211a" alt="Download Android APK" />
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.10+-6c5ce7?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/FastAPI-WebSocket-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Web%20Audio%20API-Hardware%20Clock-1f2538?style=for-the-badge" alt="Web Audio API" />
+</p>
 
-## Quick Start
+---
 
-1. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
+> **Important:** Make sure the **host** (PC or Termux phone) and **every guest device** are connected to the **same Wi-Fi / LAN network** (or the same mobile hotspot). Guest devices cannot connect across separate networks or mobile data.
+
+---
+
+## Download Android App (APK)
+
+- **Direct Download:** [SyncWave-debug.apk (~29.8 MB)](https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk) (also in [`releases/SyncWave-debug.apk`](./releases/SyncWave-debug.apk))
+- **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
+- **Installing the APK:**
+  1. Download `SyncWave-debug.apk` on your Android phone.
+  2. Open the file and allow **"Install unknown apps"** when Android prompts you.
+  3. Open **SyncWave** -> tap **Scan Host QR Code** (or enter `http://<host-ip>:8000` manually). Your last host URL is saved automatically for one-tap reconnect.
+
+---
+
+## Features
+
+- **Full Preload + Ready Check:** Every client downloads the entire track as an `ArrayBuffer`, decodes it into RAM via Web Audio API (`decodeAudioData`), and reports readiness (`2/2 devices ready`) before playback starts.
+- **2.5-Second Hardware-Clock Start:** `Play`, `Seek` (while playing), and `Sync Now` schedule `anchor_server_ms` 2.5 seconds ahead. Each device calls `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` directly on the hardware audio clock — no `setTimeout` triggers and no `playbackRate` nudging.
+- **10-Ping Lowest-RTT Clock Calibration:** Rapid NTP-style WebSocket bursts run on connect, on **Join Sync Session**, and on **Sync Now**, selecting the lowest-RTT sample.
+- **Directional Sync Guide & Latency Offset:** Per-device slider (`-100ms` to `+100ms`, saved in `localStorage`) with `−10ms` / `−5ms` / `Reset` / `+5ms` / `+10ms` nudge buttons and live RTT/offset comparison across connected devices.
+- **Non-Interrupting Uploads & Shared Queue:** Uploading a new song while music is playing never cuts off the active track — it is appended to the **Up Next Queue** automatically. Use **`+ Queue`**, click any queued track to load it, or tap **Next ⏭**.
+- **URL Import & Song Search (`yt-dlp`):** Paste any supported audio/video URL or search YouTube directly from the web UI. Downloads run in a background thread (`asyncio.to_thread`) without blocking playback or WebSockets.
+- **QR Code Invite & mDNS Discovery:** Host prints an ASCII QR code in the terminal, serves a PNG QR code inside the **Invite / QR** modal, and advertises `_beatsync._tcp.local.` via Zeroconf.
+- **Capacitor Android Wrapper:** Dedicated QR scanner launcher (`@capacitor-mlkit/barcode-scanning`) with saved host persistence (`@capacitor/preferences`) and local HTTP cleartext support.
+
+---
+
+## Quick Start (Host Setup)
+
+### Windows (PC Host)
+1. Install [Python 3.10+](https://www.python.org/downloads/) (check **"Add Python to PATH"**).
+2. *(Recommended)* Install `ffmpeg` so `yt-dlp` imports convert cleanly to 192 kbps `.mp3`:
+   ```powershell
+   winget install Gyan.FFmpeg
    ```
-
-2. **Run the Server:**
-   ```bash
+3. Double-click **`start.bat`** (or run in PowerShell):
+   ```powershell
+   python -m pip install -r requirements.txt
    python server.py
    ```
+4. Note the **Network Access** URL printed in the terminal (e.g., `http://192.168.1.45:8000`) and the ASCII QR code.
 
-3. **Connect Devices:**
-   - Open the Network Access URL printed in the terminal (e.g., `http://192.168.1.45:8000`) on all devices connected to the same Wi-Fi/LAN.
-   - Click **"Join Sync Session"** on each device to unlock browser audio playback and run a clock calibration burst.
-   - Upload or select any audio file. Wait until devices finish preloading (`2/2 devices ready`), then press **Play**.
-   - Use the **"⟳ Sync Now"** button anytime to run a fresh clock calibration burst and re-anchor the track timeline 2.5 seconds ahead across all devices.
+### macOS / Linux (PC Host)
+```bash
+bash start.sh
+```
+*(Or manually run `python3 -m pip install -r requirements.txt && python3 server.py`.)*
 
-## How v3 Sync Works
+### Android Phone Host (Termux)
+Host a room directly from an Android phone using [Termux](https://f-droid.org/packages/com.termux/):
+```bash
+bash start-termux.sh
+```
+This installs `python`, `ffmpeg`, and all Python requirements via `python -m pip`, then launches `server.py`.
 
-- **Full Preload + Ready Check:** Instead of streaming via `<audio>`, every client fetches the full track as an `ArrayBuffer`, decodes it into RAM with the Web Audio API (`decodeAudioData`), and reports readiness (`ready_count/total_count` in the header).
-- **2.5s Scheduled Hardware-Clock Start:** `play`, `seek` (while playing), and `Sync Now` schedule `anchor_server_ms` 2.5 seconds in the future. Each client triggers `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` directly on the hardware audio clock while showing a live countdown (`Starting in 2.4s...`).
-- **Lowest-RTT Burst Calibration:** Clients run a rapid 10-ping NTP-style WebSocket burst on connect, on clicking **Join Sync Session**, and on manual **Sync Now**, selecting the lowest-RTT sample (no continuous 2-second drift loop or `playbackRate` nudging).
-- **Per-Device Latency Offset & Sync Guide:** A local **Latency Offset** slider (`-100ms` to `+100ms`, saved in `localStorage`) plus `−10ms` / `−5ms` / `Reset` / `+5ms` / `+10ms` nudge buttons shifts `delaySeconds` on that device to compensate for Bluetooth headphones or slower phone audio pipelines. An on-screen **Sync Direction Guide** compares connected devices' `Best RTT` and manual offset after **Sync Now**:
-  - Sounds **BEHIND** (late / Bluetooth)? Slide **LEFT (−)** to play earlier.
-  - Sounds **AHEAD** (early)? Slide **RIGHT (+)** to delay playback.
-- **Non-Interrupting Uploads & Shared Queue:** Uploading a new song while a track is already loaded never interrupts or replaces playback—it is added to the **Up Next Queue** (and Shared Playlist) automatically. Use **`+ Queue`** on any track to queue it without disturbing playback, click any queued item (or **Next ⏭**) to switch when ready, and remove items anytime with **`×`** or **Clear**.
-- **URL Import & Search (`yt-dlp`):** Paste an audio/video URL to download directly into `music/`, or search by song name to pick from 5 results. Install `ffmpeg` on the host machine (available on `PATH`) so `yt-dlp` can convert downloads cleanly to `.mp3` (192 kbps); if `ffmpeg` is missing, it falls back gracefully to the native playable audio extension (`.m4a` / `.webm` / `.ogg`).
+---
+
+## How to Link & Use Devices
+
+1. **Connect to the same Wi-Fi / hotspot** on the host and every listener device.
+2. **Join the room:**
+   - **Browser guests:** Scan the terminal QR code (or click **Invite / QR** in the host UI header) with your phone camera, or type the `http://<host-ip>:8000` URL into Chrome / Safari / Edge.
+   - **Android APK users:** Open **SyncWave**, tap **Scan Host QR Code**, or enter the host URL manually (saved for next time under **Last Host**).
+3. **Unlock audio:** Tap **Join Sync Session** on every device once (required by browsers to unlock Web Audio playback and run the initial 10-ping clock calibration burst).
+4. **Add music:**
+   - Click **+ Upload Audio** to upload local audio files (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.flac`, `.aac`, `.webm`).
+   - Or paste a URL / type a song name in the **Shared Playlist** bar and click **Import URL** or **Search**.
+   - Uploading a new song while another track is loaded **does not interrupt playback** — it joins the **Up Next Queue** automatically.
+5. **Play in sync:**
+   - Wait for the header readiness counter to show all devices ready (e.g., `2/2 devices ready`).
+   - Press **Play**. All devices show a synchronized **2.5s countdown** (`Starting in 2.4s...`) and start together on their hardware audio clocks.
+6. **Fine-tune with `⟳ Sync Now` & Latency Offset:**
+   - Tap **⟳ Sync Now** anytime to trigger a fresh 10-ping NTP burst across all devices and re-anchor playback `+2.5s` ahead.
+   - Because network clock sync cannot measure Bluetooth or speaker output latency, use the local **Latency Offset** slider on any device that sounds slightly off:
+
+| What you hear on THIS device | Action | Effect |
+| --- | --- | --- |
+| Sounds **BEHIND / LATE** (e.g., Bluetooth headphones) | Slide **LEFT (−)** or tap **`−10ms`** / **`−5ms`** | Plays **earlier** (pulls audio forward) |
+| Sounds **AHEAD / EARLY** | Slide **RIGHT (+)** or tap **`+5ms`** / **`+10ms`** | Plays **later** (pushes audio back) |
+| Perfectly locked in | Tap **`Reset (0ms)`** | Pure network clock sync |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    H["Host Server (server.py)<br/>FastAPI + WebSocket + Zeroconf"]
+    Y["yt-dlp + ffmpeg<br/>(Background Thread)"]
+    M["music/<br/>Local Audio Files"]
+    B1["PC / Phone Browser<br/>Web Audio API Preload"]
+    A1["Android APK (Capacitor)<br/>QR Scanner + Saved Host"]
+
+    Y --> M
+    M --> H
+    H <-->|"NTP pings, state,<br/>queue, ready checks"| B1
+    H <-->|"NTP pings, state,<br/>queue, ready checks"| A1
+    H -->|"GET /api/qr & /api/info"| B1
+    H -->|"GET /api/qr"| A1
+```
+
+### API & WebSocket Endpoints
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/` | `GET` | Serves the SyncWave web client (`static/index.html`) |
+| `/ws` | `WS` | Clock pings, room state, readiness, queue, and sync reports |
+| `/api/tracks` | `GET` | Lists playable audio files in `music/` |
+| `/api/upload` | `POST` | Uploads an audio file without interrupting active playback |
+| `/api/import-url` | `POST` | Downloads audio from a URL via `yt-dlp` in a background thread |
+| `/api/search?q=...` | `GET` | Returns top 5 `yt-dlp` search results (`extract_flat=True`) |
+| `/api/info` | `GET` | Returns host name, LAN URL, and port |
+| `/api/qr` | `GET` | Generates a PNG QR code encoding the host LAN URL |
+
+---
+
+## Tech Stack
+
+- **Backend:** Python 3.10+, FastAPI, Uvicorn (WebSockets + async static serving)
+- **Audio Engine:** Web Audio API (`AudioContext`, `decodeAudioData`, `AudioBufferSourceNode`)
+- **Clock Sync:** 10-ping lowest-RTT NTP-style WebSocket burst + 2.5s future hardware-clock scheduling
+- **Media Import:** `yt-dlp` + `ffmpeg` (graceful fallback to `.m4a`/`.ogg`/`.webm` if `ffmpeg` is absent)
+- **Discovery & Invite:** `qrcode[pil]` (terminal ASCII + `/api/qr` PNG) and `zeroconf` (`_beatsync._tcp.local.`)
+- **Mobile App:** Capacitor (`@capacitor/android`, `@capacitor/preferences`, `@capacitor-mlkit/barcode-scanning`)
+- **Frontend:** Vanilla HTML/CSS/JavaScript (zero build step)
+
+---
+
+## Project Structure
+
+```text
+syncwave/
+├── server.py               # FastAPI server, WebSocket sync, queue, yt-dlp, QR & mDNS
+├── requirements.txt        # Python dependencies
+├── start.bat               # Windows host launcher
+├── start.sh                # macOS / Linux host launcher
+├── start-termux.sh         # Android Termux host launcher
+├── static/
+│   ├── index.html          # Web client (Web Audio v3 + Queue + Sync Guide + Invite QR)
+│   ├── logo.png            # Circular SyncWave logo (512x512)
+│   └── favicon.png         # Circular favicon (64x64)
+├── music/                  # Local/uploaded/imported audio files (gitignored)
+├── releases/
+│   └── SyncWave-debug.apk  # Ready-to-install Android debug APK
+└── android-app/            # Capacitor Android wrapper & Gradle project
+```
+
+---
+
+## Building the Android APK from Source
+
+Requires **Node.js 18+**, **JDK 17 or 21**, and the **Android SDK** (`ANDROID_HOME` configured):
+
+```powershell
+cd android-app
+npm install
+npx cap sync android
+cd android
+.\gradlew.bat assembleDebug
+```
+
+Output APK: `android-app/android/app/build/outputs/apk/debug/app-debug.apk`
+
+---
+
+## Troubleshooting
+
+- **Devices can't open the host URL:**
+  - Verify both devices are on the **exact same Wi-Fi network** (watch out for Guest Wi-Fi or AP/client isolation on routers).
+  - On Windows, allow Python / TCP port **8000** through **Windows Defender Firewall** on Private networks.
+- **Search / Import URL returns `404 Not Found`:**
+  - Restart `python server.py` after pulling new changes (press `Ctrl+C`, then start again) and hard-refresh the browser (`Ctrl+Shift+R`).
+- **Downloads aren't converted to `.mp3`:**
+  - Install `ffmpeg` and ensure it is on `PATH`. Without `ffmpeg`, SyncWave still saves and plays native `.m4a` / `.ogg` / `.webm` audio.
+- **`WinError 10054` traceback on Windows:**
+  - Harmless `asyncio` `ProactorEventLoop` message printed when a browser tab refreshes or closes abruptly — the server keeps running normally.
+- **`mDNS skipped` message on startup:**
+  - Some routers, hotspots, or Termux environments block multicast UDP. The server continues working normally; connect via QR code or LAN URL.
+- **One device sounds slightly echoed:**
+  - Tap **⟳ Sync Now** first, then adjust that device's **Latency Offset** slider (`−` if behind, `+` if ahead).
