@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BeatSync — Connect to Host</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
   <style>
     :root {
       --bg: #0b0d12;
@@ -50,6 +51,14 @@
       border-radius: 50%;
       background: var(--green);
       box-shadow: 0 0 10px var(--green);
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: block;
+      object-fit: cover;
+      flex-shrink: 0;
     }
     p {
       font-size: 0.88rem;
@@ -98,7 +107,7 @@
 </head>
 <body>
   <div class="card">
-    <h1><span class="dot"></span>BeatSync</h1>
+    <h1><img src="logo.png" alt="BeatSync logo" class="brand-logo" />BeatSync</h1>
     <p>Scan the QR code from your PC/Termux host or enter the LAN server URL to join synchronized audio playback.</p>
 
     <button id="scanBtn" type="button">Scan Host QR Code</button>
