@@ -1162,6 +1162,10 @@
     let loadingUrl = null;
     let reportedReadyUrl = null;
     let autoPlayMode = false;
+    let autoReadyAfterSec = 0;
+    let autoReadyTimer = null;
+    let autoReadyTickTimer = null;
+    let autoReadyRemainingSec = 0;
     let lastReadyCount = 0;
     let lastTotalCount = 1;
     let cachedTracks = [];
@@ -1449,7 +1453,41 @@
       return roomState ? roomState.anchor_position_sec : 0;
     }
 
+    function clearAutoReadyCountdown() {
+      if (autoReadyTimer) {
+        clearTimeout(autoReadyTimer);
+        autoReadyTimer = null;
+      }
+      if (autoReadyTickTimer) {
+        clearInterval(autoReadyTickTimer);
+        autoReadyTickTimer = null;
+      }
+      autoReadyRemainingSec = 0;
+    }
+
+    function startAutoReadyCountdown(trackUrl, seconds = 5) {
+      clearAutoReadyCountdown();
+      if (!trackUrl || reportedReadyUrl === trackUrl || (roomState && roomState.is_playing)) return;
+      autoReadyRemainingSec = Math.max(1, Math.round(seconds));
+      updateReadyControls();
+      syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+      autoReadyTickTimer = setInterval(() => {
+        autoReadyRemainingSec = Math.max(0, autoReadyRemainingSec - 1);
+        updateReadyControls();
+        if (autoReadyRemainingSec > 0 && reportedReadyUrl !== trackUrl && (!roomState || !roomState.is_playing)) {
+          syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+        }
+      }, 1000);
+      autoReadyTimer = setTimeout(() => {
+        clearAutoReadyCountdown();
+        if (roomState && roomState.track_url === trackUrl && !roomState.is_playing && reportedReadyUrl !== trackUrl) {
+          sendClientReady(trackUrl, true);
+        }
+      }, autoReadyRemainingSec * 1000);
+    }
+
     function sendClientReady(trackUrl, ready) {
+      if (ready) clearAutoReadyCountdown();
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "client_ready", track_url: trackUrl, ready }));
         reportedReadyUrl = ready ? trackUrl : null;
@@ -1494,7 +1532,9 @@
       } else {
         readyBtn.disabled = false;
         readyBtn.className = "ready-btn";
-        readyBtn.textContent = "Ready";
+        readyBtn.textContent = autoReadyRemainingSec > 0
+          ? `Ready (${autoReadyRemainingSec}s)`
+          : "Ready";
       }
     }
 
@@ -1542,14 +1582,19 @@
         durationTimeEl.textContent = formatTime(decoded.duration);
 
         // For auto-play queue transitions (or joining an already playing track),
-        // automatically report ready as soon as decode finishes.
-        // For manual track selections, enable the Ready button for explicit user tap.
-        const shouldAutoReady = autoPlayMode || Boolean(roomState && (roomState.is_playing || roomState.auto_play_pending));
-        if (shouldAutoReady) {
+        // automatically report ready immediately.
+        // For manual track selections, show Ready with a 5s auto-ready countdown
+        // so playback starts automatically even if a user forgets to tap Ready.
+        const shouldAutoReadyNow = autoPlayMode || Boolean(roomState && roomState.is_playing);
+        if (shouldAutoReadyNow) {
           sendClientReady(url, true);
         } else {
           reportedReadyUrl = null;
-          syncStatusEl.textContent = "Loaded — tap Ready";
+          if (autoReadyAfterSec > 0) {
+            startAutoReadyCountdown(url, autoReadyAfterSec);
+          } else {
+            syncStatusEl.textContent = "Loaded — tap Ready";
+          }
         }
         updateReadyControls();
         renderTracks();
@@ -1572,6 +1617,7 @@
 
     async function preloadTrack(url) {
       if (!url) {
+        clearAutoReadyCountdown();
         stopCurrentSource();
         activeBuffer = null;
         activeBufferUrl = null;
@@ -1586,10 +1632,12 @@
       }
 
       if (activeBufferUrl === url && activeBuffer) {
-        if (autoPlayMode || Boolean(roomState && (roomState.is_playing || roomState.auto_play_pending))) {
+        if (autoPlayMode || Boolean(roomState && roomState.is_playing)) {
           if (reportedReadyUrl !== url) {
             sendClientReady(url, true);
           }
+        } else if (autoReadyAfterSec > 0 && reportedReadyUrl !== url) {
+          startAutoReadyCountdown(url, autoReadyAfterSec);
         }
         updateReadyControls();
         return;
@@ -1597,6 +1645,7 @@
 
       if (loadingUrl === url) return;
 
+      clearAutoReadyCountdown();
       stopCurrentSource();
       activeBuffer = null;
       activeBufferUrl = null;
@@ -1700,7 +1749,11 @@
           syncStatusEl.textContent = "Recalibrating clocks...";
           burstCalibrateClock();
         } else if (msg.type === "load_track") {
+          clearAutoReadyCountdown();
           autoPlayMode = Boolean(msg.auto_play);
+          autoReadyAfterSec = typeof msg.auto_ready_after_sec === "number"
+            ? msg.auto_ready_after_sec
+            : (autoPlayMode ? 0 : 5);
           if (msg.track_url) {
             trackTitleEl.textContent = msg.track_name || "Loading track...";
             reportedReadyUrl = null;
@@ -1711,10 +1764,10 @@
           syncStatusEl.textContent = `Waiting for devices (${msg.ready_count} / ${msg.total_count} Ready)`;
         } else if (msg.type === "state") {
           roomState = msg;
-          if (msg.auto_play_pending) {
-            autoPlayMode = true;
-          } else if (msg.is_playing) {
+          if (msg.is_playing) {
+            clearAutoReadyCountdown();
             autoPlayMode = false;
+            autoReadyAfterSec = 0;
           }
           if (Array.isArray(msg.queue)) {
             cachedQueue = msg.queue;
@@ -1751,7 +1804,7 @@
         return;
       }
 
-      if (reportedReadyUrl !== state.track_url && (autoPlayMode || state.is_playing || state.auto_play_pending)) {
+      if (reportedReadyUrl !== state.track_url && (autoPlayMode || state.is_playing)) {
         sendClientReady(state.track_url, true);
       }
 
@@ -1767,7 +1820,9 @@
           seekBar.value = pausedPos;
           currentTimeEl.textContent = formatTime(pausedPos);
         }
-        if (state.auto_play_pending) {
+        if (autoReadyRemainingSec > 0 && reportedReadyUrl !== state.track_url) {
+          syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+        } else if (state.auto_play_pending && reportedReadyUrl === state.track_url) {
           syncStatusEl.textContent = `Waiting for all devices (${lastReadyCount} / ${lastTotalCount} Ready)...`;
         } else if (reportedReadyUrl !== state.track_url) {
           syncStatusEl.textContent = "Loaded — tap Ready";
@@ -1929,6 +1984,7 @@
       localStopped = !localStopped;
       updateLocalStopButton();
       if (localStopped) {
+        clearAutoReadyCountdown();
         stopCurrentSource();
         syncStatusEl.textContent = "Stopped on this device";
       } else if (roomState) {

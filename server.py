@@ -727,7 +727,7 @@ async def websocket_endpoint(ws: WebSocket):
                     state.track_url = url
                     state.track_name = name or os.path.basename(url)
                     state.is_playing = False
-                    state.auto_play_pending = False
+                    state.auto_play_pending = True
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
                     state.reset_client_readiness()
@@ -737,6 +737,7 @@ async def websocket_endpoint(ws: WebSocket):
                             "track_url": state.track_url,
                             "track_name": state.track_name,
                             "auto_play": False,
+                            "auto_ready_after_sec": 5,
                         }
                     )
                     await broadcast(state.to_payload())
@@ -773,7 +774,7 @@ async def websocket_endpoint(ws: WebSocket):
                     state.track_url = item["url"]
                     state.track_name = item["name"]
                     state.is_playing = False
-                    state.auto_play_pending = False
+                    state.auto_play_pending = True
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
                     state.reset_client_readiness()
@@ -784,6 +785,7 @@ async def websocket_endpoint(ws: WebSocket):
                             "track_url": state.track_url,
                             "track_name": state.track_name,
                             "auto_play": False,
+                            "auto_ready_after_sec": 5,
                         }
                     )
                     await broadcast(state.to_payload())
