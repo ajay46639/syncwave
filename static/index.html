@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeatSync — Local Multi-Device Audio Sync</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141824;
+      --panel-border: #23293d;
+      --accent: #6c5ce7;
+      --accent-hover: #7f70f5;
+      --green: #00d2a0;
+      --green-dark: #06211a;
+      --amber: #feca57;
+      --text: #f1f3f9;
+      --muted: #8b95b0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 540px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      padding: 16px 20px;
+      border-radius: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.2rem;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .dot.connected {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .stats {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: right;
+      line-height: 1.4;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .unlock-banner {
+      background: linear-gradient(135deg, #2b235a, #192138);
+      border: 1px solid var(--accent);
+      text-align: center;
+    }
+    .unlock-banner p {
+      font-size: 0.9rem;
+      color: #d2d7ea;
+      margin-bottom: 14px;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s, opacity 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary {
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+    }
+    button.secondary:hover { background: #29314a; }
+    button.sync-btn {
+      background: rgba(0, 210, 160, 0.15);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    button.sync-btn:hover {
+      background: var(--green);
+      color: var(--green-dark);
+    }
+    .now-playing {
+      text-align: center;
+    }
+    .track-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+    .sync-status {
+      font-size: 0.82rem;
+      color: var(--green);
+      margin-bottom: 18px;
+      min-height: 18px;
+    }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .controls button {
+      min-width: 105px;
+    }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .section-header h3 {
+      font-size: 0.95rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .upload-label {
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .upload-label:hover { background: #29314a; }
+    #fileInput { display: none; }
+    .track-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .track-item {
+      padding: 11px 14px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+    .track-item:hover { border-color: var(--accent); }
+    .track-item.active {
+      border-color: var(--green);
+      background: rgba(0, 210, 160, 0.08);
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: var(--green);
+      color: var(--green-dark);
+      font-weight: 700;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div id="connDot" class="dot"></div>
+        <span>BeatSync LAN</span>
+      </div>
+      <div class="stats">
+        <div id="clientCount">1 device connected</div>
+        <div id="syncMetrics">Clock offset: calibrating...</div>
+      </div>
+    </header>
+
+    <div id="unlockBanner" class="card unlock-banner">
+      <p>Browsers require one tap before synchronized audio can play automatically.</p>
+      <button id="joinBtn">Join Sync Session</button>
+    </div>
+
+    <div class="card now-playing">
+      <div id="trackTitle" class="track-title">No track selected</div>
+      <div id="syncStatus" class="sync-status">Ready</div>
+
+      <div class="progress-wrap">
+        <span id="currentTime">0:00</span>
+        <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" />
+        <span id="durationTime">0:00</span>
+      </div>
+
+      <div class="controls">
+        <button id="playBtn">Play</button>
+        <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>Shared Playlist</h3>
+        <label class="upload-label" for="fileInput">+ Upload Audio</label>
+        <input id="fileInput" type="file" accept="audio/*" />
+      </div>
+      <ul id="trackList" class="track-list"></ul>
+    </div>
+  </div>
+
+  <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
+
+  <script>
+    const audio = document.getElementById("audio");
+    const connDot = document.getElementById("connDot");
+    const clientCountEl = document.getElementById("clientCount");
+    const syncMetricsEl = document.getElementById("syncMetrics");
+    const unlockBanner = document.getElementById("unlockBanner");
+    const joinBtn = document.getElementById("joinBtn");
+    const trackTitleEl = document.getElementById("trackTitle");
+    const syncStatusEl = document.getElementById("syncStatus");
+    const seekBar = document.getElementById("seekBar");
+    const currentTimeEl = document.getElementById("currentTime");
+    const durationTimeEl = document.getElementById("durationTime");
+    const playBtn = document.getElementById("playBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const syncNowBtn = document.getElementById("syncNowBtn");
+    const trackListEl = document.getElementById("trackList");
+    const fileInput = document.getElementById("fileInput");
+
+    let ws = null;
+    let audioUnlocked = false;
+    let clockOffsetMs = 0;
+    let bestRttMs = Infinity;
+    let roomState = null;
+    let scheduledTimer = null;
+    let isSeeking = false;
+
+    function nowMs() {
+      return performance.timeOrigin + performance.now();
+    }
+
+    function estimatedServerNowMs() {
+      return nowMs() + clockOffsetMs;
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function burstCalibrateClock() {
+      bestRttMs = Infinity;
+      for (let i = 0; i < 6; i++) {
+        setTimeout(sendPing, i * 45);
+      }
+    }
+
+    joinBtn.addEventListener("click", async () => {
+      try {
+        audio.muted = true;
+        await audio.play().catch(() => {});
+        audio.pause();
+        audio.muted = false;
+      } catch (e) {}
+      audioUnlocked = true;
+      unlockBanner.classList.add("hidden");
+      burstCalibrateClock();
+      if (roomState) applyRoomState(roomState);
+    });
+
+    function connectWS() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+      ws.onopen = () => {
+        connDot.classList.add("connected");
+        burstCalibrateClock();
+      };
+
+      ws.onclose = () => {
+        connDot.classList.remove("connected");
+        setTimeout(connectWS, 1500);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "pong") {
+          const recvMs = nowMs();
+          const sendMs = msg.client_send_ms;
+          const rtt = recvMs - sendMs;
+          const serverMidMs = (msg.server_recv_ms + msg.server_send_ms) / 2;
+          const clientMidMs = (sendMs + recvMs) / 2;
+          const offset = serverMidMs - clientMidMs;
+
+          if (rtt <= bestRttMs * 1.25 || bestRttMs === Infinity) {
+            if (rtt < bestRttMs) bestRttMs = rtt;
+            clockOffsetMs = bestRttMs === rtt ? offset : clockOffsetMs * 0.7 + offset * 0.3;
+          }
+          syncMetricsEl.textContent = `RTT: ${rtt.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+        } else if (msg.type === "recalibrate") {
+          syncStatusEl.textContent = "Recalibrating clocks with server...";
+          burstCalibrateClock();
+        } else if (msg.type === "state") {
+          roomState = msg;
+          if (msg.client_count !== undefined) {
+            clientCountEl.textContent = `${msg.client_count} device${msg.client_count === 1 ? "" : "s"} connected`;
+          }
+          applyRoomState(msg);
+          renderTracks();
+        } else if (msg.type === "clients") {
+          clientCountEl.textContent = `${msg.client_count} device${msg.client_count === 1 ? "" : "s"} connected`;
+        } else if (msg.type === "tracks_updated") {
+          cachedTracks = msg.tracks;
+          renderTracks();
+        }
+      };
+    }
+
+    function sendPing() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping", client_send_ms: nowMs() }));
+      }
+    }
+
+    setInterval(() => {
+      sendPing();
+      correctDrift();
+    }, 2000);
+
+    function expectedPositionSec(state) {
+      if (!state) return 0;
+      if (!state.is_playing) return state.anchor_position_sec;
+      const elapsedSec = (estimatedServerNowMs() - state.anchor_server_ms) / 1000.0;
+      return state.anchor_position_sec + elapsedSec;
+    }
+
+    function applyRoomState(state) {
+      if (scheduledTimer) {
+        clearTimeout(scheduledTimer);
+        scheduledTimer = null;
+      }
+
+      trackTitleEl.textContent = state.track_name || "No track selected";
+
+      if (state.track_url && audio.getAttribute("data-src") !== state.track_url) {
+        audio.setAttribute("data-src", state.track_url);
+        audio.src = state.track_url;
+        audio.load();
+      }
+
+      if (!state.track_url) return;
+
+      if (!state.is_playing) {
+        audio.pause();
+        audio.playbackRate = 1.0;
+        audio.currentTime = state.anchor_position_sec;
+        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused (Synced)";
+        return;
+      }
+
+      if (!audioUnlocked) {
+        syncStatusEl.textContent = "Playing on room — tap 'Join Sync Session' above!";
+        return;
+      }
+
+      const srvNow = estimatedServerNowMs();
+      const delayMs = state.anchor_server_ms - srvNow;
+
+      if (delayMs > 15) {
+        audio.pause();
+        audio.currentTime = state.anchor_position_sec;
+        syncStatusEl.textContent = state.force_sync
+          ? `Manual re-syncing in ${Math.round(delayMs)}ms...`
+          : `Starting in ${Math.round(delayMs)}ms...`;
+
+        scheduledTimer = setTimeout(async () => {
+          audio.currentTime = state.anchor_position_sec;
+          audio.playbackRate = 1.0;
+          try {
+            await audio.play();
+            syncStatusEl.textContent = state.force_sync ? "Force Synced (Live)" : "Synced (Live)";
+          } catch (e) {
+            syncStatusEl.textContent = "Tap Join Sync Session to allow audio";
+          }
+        }, delayMs);
+      } else {
+        const targetPos = Math.max(0, expectedPositionSec(state));
+        audio.currentTime = targetPos;
+        audio.playbackRate = 1.0;
+        audio.play().then(() => {
+          syncStatusEl.textContent = state.force_sync ? "Force Synced (Live)" : "Synced (Live)";
+        }).catch(() => {});
+      }
+    }
+
+    function correctDrift() {
+      if (!roomState || !roomState.is_playing || !audioUnlocked || audio.paused) return;
+      const expected = expectedPositionSec(roomState);
+      if (expected < 0) return;
+
+      const actual = audio.currentTime;
+      const driftMs = (actual - expected) * 1000.0;
+
+      if (Math.abs(driftMs) > 75) {
+        audio.currentTime = expected;
+        audio.playbackRate = 1.0;
+        syncStatusEl.textContent = `Hard synced (${driftMs.toFixed(0)}ms drift)`;
+      } else if (Math.abs(driftMs) > 12) {
+        audio.playbackRate = driftMs > 0 ? 0.985 : 1.015;
+        syncStatusEl.textContent = `Micro-syncing (${driftMs.toFixed(0)}ms)`;
+      } else {
+        audio.playbackRate = 1.0;
+        syncStatusEl.textContent = `In Sync (±${Math.abs(driftMs).toFixed(0)}ms)`;
+      }
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (!audioUnlocked) {
+        audioUnlocked = true;
+        unlockBanner.classList.add("hidden");
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "play", position_sec: audio.currentTime || 0 }));
+      }
+    });
+
+    pauseBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "pause", position_sec: audio.currentTime || 0 }));
+      }
+    });
+
+    syncNowBtn.addEventListener("click", () => {
+      if (!audioUnlocked) {
+        audioUnlocked = true;
+        unlockBanner.classList.add("hidden");
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        syncNowBtn.disabled = true;
+        syncNowBtn.textContent = "Syncing...";
+        syncStatusEl.textContent = "Requesting server-wide re-sync...";
+        ws.send(JSON.stringify({ type: "sync_now" }));
+        setTimeout(() => {
+          syncNowBtn.disabled = false;
+          syncNowBtn.textContent = "⟳ Sync Now";
+        }, 800);
+      }
+    });
+
+    seekBar.addEventListener("input", () => {
+      isSeeking = true;
+      currentTimeEl.textContent = formatTime(parseFloat(seekBar.value));
+    });
+
+    seekBar.addEventListener("change", () => {
+      isSeeking = false;
+      const pos = parseFloat(seekBar.value);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "seek", position_sec: pos }));
+      }
+    });
+
+    audio.addEventListener("timeupdate", () => {
+      if (!isSeeking && isFinite(audio.duration)) {
+        seekBar.max = audio.duration;
+        seekBar.value = audio.currentTime;
+        currentTimeEl.textContent = formatTime(audio.currentTime);
+        durationTimeEl.textContent = formatTime(audio.duration);
+      }
+    });
+
+    let cachedTracks = [];
+
+    async function fetchTracks() {
+      const res = await fetch("/api/tracks");
+      const data = await res.json();
+      cachedTracks = data.tracks || [];
+      renderTracks();
+    }
+
+    function renderTracks() {
+      trackListEl.innerHTML = "";
+      if (cachedTracks.length === 0) {
+        trackListEl.innerHTML = `<li class="track-item" style="color:var(--muted);cursor:default;">No tracks yet. Upload an audio file above!</li>`;
+        return;
+      }
+      cachedTracks.forEach((t) => {
+        const li = document.createElement("li");
+        const isActive = roomState && roomState.track_url === t.url;
+        li.className = "track-item" + (isActive ? " active" : "");
+        li.innerHTML = `<span>${t.name}</span>${isActive ? '<span class="badge">ACTIVE</span>' : ""}`;
+        li.onclick = () => {
+          if (!audioUnlocked) {
+            audioUnlocked = true;
+            unlockBanner.classList.add("hidden");
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));
+          }
+        };
+        trackListEl.appendChild(li);
+      });
+    }
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      syncStatusEl.textContent = "Uploading audio to local server...";
+      const formData = new FormData();
+      formData.append("file", file);
+      await fetch("/api/upload", { method: "POST", body: formData });
+      fileInput.value = "";
+    });
+
+    fetchTracks();
+    connectWS();
+  </script>
+</body>
+</html>
