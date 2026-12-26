@@ -199,6 +199,15 @@
     }
     .upload-label:hover { background: #29314a; }
     #fileInput { display: none; }
+    .upload-status {
+      font-size: 0.78rem;
+      color: var(--green);
+      margin-bottom: 10px;
+      min-height: 16px;
+    }
+    .upload-status:empty {
+      display: none;
+    }
     .track-list {
       list-style: none;
       display: flex;
@@ -283,6 +292,7 @@
         <label class="upload-label" for="fileInput">+ Upload Audio</label>
         <input id="fileInput" type="file" accept="audio/*" />
       </div>
+      <div id="uploadStatus" class="upload-status"></div>
       <ul id="trackList" class="track-list"></ul>
     </div>
   </div>
@@ -306,6 +316,7 @@
     const latencyValueEl = document.getElementById("latencyValue");
     const trackListEl = document.getElementById("trackList");
     const fileInput = document.getElementById("fileInput");
+    const uploadStatusEl = document.getElementById("uploadStatus");
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
 
@@ -836,13 +847,41 @@
       });
     }
 
+    let uploadStatusTimer = null;
+
+    function showUploadStatus(text, isError = false, clearAfterMs = 4000) {
+      if (uploadStatusTimer) {
+        clearTimeout(uploadStatusTimer);
+        uploadStatusTimer = null;
+      }
+      uploadStatusEl.style.color = isError ? "var(--amber)" : "var(--green)";
+      uploadStatusEl.textContent = text;
+      if (clearAfterMs > 0) {
+        uploadStatusTimer = setTimeout(() => {
+          uploadStatusEl.textContent = "";
+          uploadStatusTimer = null;
+        }, clearAfterMs);
+      }
+    }
+
     fileInput.addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      syncStatusEl.textContent = "Uploading audio to local server...";
-      const formData = new FormData();
-      formData.append("file", file);
-      await fetch("/api/upload", { method: "POST", body: formData });
+      showUploadStatus(`Uploading "${file.name}"...`, false, 0);
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        showUploadStatus(
+          data.selected
+            ? `Uploaded "${data.name}" — ready to play.`
+            : `Uploaded "${data.name}" to playlist without interrupting playback.`
+        );
+      } catch (err) {
+        showUploadStatus("Upload failed. Please try again.", true);
+      }
       fileInput.value = "";
     });
 

@@ -140,16 +140,29 @@ async def upload_track(file: UploadFile = File(...)):
     with open(dest, "wb") as f:
         f.write(content)
 
-    state.track_url = f"/music/{safe_name}"
-    state.track_name = safe_name
-    state.is_playing = False
-    state.anchor_position_sec = 0.0
-    state.anchor_server_ms = server_now_ms()
-    state.reset_client_readiness()
+    uploaded_url = f"/music/{safe_name}"
+    selected_immediately = False
+
+    # Only select the uploaded track when nothing is currently loaded; never interrupt active playback.
+    if not state.track_url:
+        state.track_url = uploaded_url
+        state.track_name = safe_name
+        state.is_playing = False
+        state.anchor_position_sec = 0.0
+        state.anchor_server_ms = server_now_ms()
+        state.reset_client_readiness()
+        selected_immediately = True
 
     await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
-    await broadcast(state.to_payload())
-    return {"status": "ok", "name": safe_name, "url": state.track_url}
+    if selected_immediately:
+        await broadcast(state.to_payload())
+
+    return {
+        "status": "ok",
+        "name": safe_name,
+        "url": uploaded_url,
+        "selected": selected_immediately,
+    }
 
 
 @app.websocket("/ws")
