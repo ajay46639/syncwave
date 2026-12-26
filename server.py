@@ -1,14 +1,18 @@
+import asyncio
 import json
 import os
+import re
+import shutil
 import socket
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import uvicorn
-from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 app = FastAPI(title="SyncWave Local Server")
 
@@ -148,12 +152,127 @@ state = RoomState()
 
 
 def list_tracks() -> List[dict]:
-    allowed = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac"}
+    allowed = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".webm"}
     tracks = []
     for f in sorted(MUSIC_DIR.iterdir()):
         if f.is_file() and f.suffix.lower() in allowed:
             tracks.append({"name": f.name, "url": f"/music/{f.name}"})
     return tracks
+
+
+class ImportUrlRequest(BaseModel):
+    url: str
+
+
+def sanitize_filename(title: str, max_len: int = 80) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", title or "").strip("_-")
+    if not cleaned:
+        cleaned = "imported_track"
+    return cleaned[:max_len].rstrip("_-") or "imported_track"
+
+
+def _download_audio_sync(url: str) -> Path:
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise RuntimeError("yt-dlp is not installed. Run: python -m pip install -r requirements.txt") from exc
+
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+
+    # Fetch metadata first so we can build a URL-safe filename stem.
+    probe_opts = {
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+    }
+    with yt_dlp.YoutubeDL(probe_opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        if not info:
+            raise ValueError("Could not read media metadata from that URL.")
+        if info.get("_type") == "playlist" and info.get("entries"):
+            info = next((e for e in info["entries"] if e), info)
+        raw_title = info.get("title") or info.get("id") or "imported_track"
+
+    safe_stem = sanitize_filename(str(raw_title))
+    outtmpl = str(MUSIC_DIR / f"{safe_stem}.%(ext)s")
+
+    ydl_opts = {
+        "format": "bestaudio/best" if has_ffmpeg else "bestaudio[ext=m4a]/bestaudio[ext=ogg]/bestaudio/best",
+        "outtmpl": outtmpl,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "overwrites": True,
+    }
+    if has_ffmpeg:
+        ydl_opts["postprocessors"] = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "mp3",
+                "preferredquality": "192",
+            }
+        ]
+
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        dl_info = ydl.extract_info(url, download=True)
+        if not dl_info:
+            raise RuntimeError("Download completed without media info.")
+        if has_ffmpeg:
+            mp3_path = MUSIC_DIR / f"{safe_stem}.mp3"
+            if mp3_path.is_file():
+                return mp3_path
+        requested = dl_info.get("requested_downloads") or []
+        if requested and requested[0].get("filepath"):
+            fp = Path(requested[0]["filepath"])
+            if fp.is_file():
+                return fp
+        prepared = Path(ydl.prepare_filename(dl_info))
+        if prepared.is_file():
+            return prepared
+
+    # Fallback: find the downloaded file matching the sanitized stem.
+    matches = sorted(MUSIC_DIR.glob(f"{safe_stem}.*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if matches:
+        return matches[0]
+    raise RuntimeError("Downloaded audio file could not be located in music/.")
+
+
+def _search_tracks_sync(query: str) -> List[dict]:
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise RuntimeError("yt-dlp is not installed. Run: python -m pip install -r requirements.txt") from exc
+
+    search_opts = {
+        "extract_flat": True,
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+    }
+    with yt_dlp.YoutubeDL(search_opts) as ydl:
+        info = ydl.extract_info(f"ytsearch5:{query}", download=False)
+        entries = (info or {}).get("entries") or []
+
+    results: List[dict] = []
+    for entry in entries[:5]:
+        if not entry:
+            continue
+        title = entry.get("title") or "Untitled"
+        entry_url = entry.get("url") or entry.get("webpage_url") or ""
+        if entry_url and not entry_url.startswith(("http://", "https://")):
+            video_id = entry.get("id") or entry_url
+            entry_url = f"https://www.youtube.com/watch?v={video_id}"
+        if not entry_url:
+            continue
+        results.append(
+            {
+                "title": title,
+                "url": entry_url,
+                "duration": entry.get("duration"),
+            }
+        )
+    return results
 
 
 existing_tracks = list_tracks()
@@ -222,6 +341,54 @@ async def upload_track(file: UploadFile = File(...)):
         "selected": selected_immediately,
         "queued": queued,
     }
+
+
+@app.post("/api/import-url")
+async def import_url(payload: ImportUrlRequest):
+    url = (payload.url or "").strip()
+    if not url or not url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Please provide a valid http:// or https:// URL.")
+
+    try:
+        saved_path = await asyncio.to_thread(_download_audio_sync, url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Import failed: {exc}") from exc
+
+    filename = saved_path.name
+    imported_url = f"/music/{filename}"
+    selected_immediately = False
+
+    # Auto-select only if nothing is currently loaded/playing so we never interrupt a live song.
+    if not state.is_playing and not state.track_url:
+        state.track_url = imported_url
+        state.track_name = filename
+        state.is_playing = False
+        state.anchor_position_sec = 0.0
+        state.anchor_server_ms = server_now_ms()
+        state.reset_client_readiness()
+        selected_immediately = True
+
+    await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
+    if selected_immediately:
+        await broadcast(state.to_payload())
+
+    return {"status": "ok", "name": filename, "url": imported_url}
+
+
+@app.get("/api/search")
+async def search_tracks(q: str = Query(..., min_length=1)):
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Search query cannot be empty.")
+
+    try:
+        results = await asyncio.to_thread(_search_tracks_sync, query)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Search failed: {exc}") from exc
+
+    return {"results": results}
 
 
 @app.websocket("/ws")
