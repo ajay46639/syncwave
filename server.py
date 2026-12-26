@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -438,9 +439,81 @@ async def index():
     return FileResponse(str(STATIC_DIR / "index.html"))
 
 
+_DURATION_CACHE: Dict[tuple, Optional[float]] = {}
+
+
+def _probe_duration_sec(path: Path, size_bytes: int, mtime_ns: int) -> Optional[float]:
+    cache_key = (path.name, size_bytes, mtime_ns)
+    if cache_key in _DURATION_CACHE:
+        return _DURATION_CACHE[cache_key]
+
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        _DURATION_CACHE[cache_key] = None
+        return None
+
+    try:
+        proc = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        raw = (proc.stdout or "").strip()
+        dur = round(float(raw), 2) if proc.returncode == 0 and raw else None
+        if dur is not None and dur < 0:
+            dur = None
+    except Exception:
+        dur = None
+
+    _DURATION_CACHE[cache_key] = dur
+    return dur
+
+
+def _build_storage_payload_sync() -> dict:
+    allowed = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".webm"}
+    tracks = []
+    total_bytes = 0
+    for f in sorted(MUSIC_DIR.iterdir()):
+        if f.is_file() and f.suffix.lower() in allowed:
+            st = f.stat()
+            size_bytes = st.st_size
+            total_bytes += size_bytes
+            duration_sec = _probe_duration_sec(f, size_bytes, st.st_mtime_ns)
+            tracks.append(
+                {
+                    "name": f.name,
+                    "url": f"/music/{f.name}",
+                    "size_bytes": size_bytes,
+                    "duration_sec": duration_sec,
+                    "modified_ms": int(st.st_mtime * 1000),
+                    "source": "host",
+                }
+            )
+    return {
+        "tracks": tracks,
+        "total_bytes": total_bytes,
+        "count": len(tracks),
+    }
+
+
 @app.get("/api/tracks")
 async def get_tracks():
     return {"tracks": list_tracks()}
+
+
+@app.get("/api/storage")
+async def get_storage():
+    return await asyncio.to_thread(_build_storage_payload_sync)
 
 
 @app.delete("/api/tracks/{filename}")
