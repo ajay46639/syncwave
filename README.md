@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk">
-    <img src="https://img.shields.io/badge/Download-Android%20APK%20(29.8%20MB)-00d2a0?style=for-the-badge&logo=android&logoColor=06211a" alt="Download Android APK" />
+  <a href="https://github.com/ajay46639/syncwave/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20Android%20APK-00d2a0?style=for-the-badge&logo=android&logoColor=06211a" alt="Download Latest Android APK" />
   </a>
   <img src="https://img.shields.io/badge/Python-3.10+-6c5ce7?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/FastAPI-WebSocket-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
@@ -20,31 +20,33 @@
 
 ---
 
-> **Important:** Make sure the **host** (PC or Termux phone) and **every guest device** are connected to the **same Wi-Fi / LAN network** (or the same mobile hotspot). Guest devices cannot connect across separate networks or mobile data.
+> **Important:** Make sure the **host** (PC, Android app host, or Termux phone) and **every guest device** are connected to the **same Wi-Fi / LAN network** (or the same mobile hotspot). Guest devices cannot connect across separate networks or mobile data.
 
 ---
 
 ## Download Android App (APK)
 
-- **Direct Download:** [SyncWave-debug.apk (~29.8 MB)](https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk) (also in [`releases/SyncWave-debug.apk`](./releases/SyncWave-debug.apk))
+- **Latest Release:** [Download from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest)
+- **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room on This Phone** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
-  1. Download `SyncWave-debug.apk` on your Android phone.
+  1. Download the latest `.apk` from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
   2. Open the file and allow **"Install unknown apps"** when Android prompts you.
-  3. Open **SyncWave** -> tap **Scan Host QR Code** (or enter `http://<host-ip>:8000` manually). Your last host URL is saved automatically for one-tap reconnect.
+  3. Open **SyncWave** -> tap **Host Room on This Phone** to host, or **Scan Host QR Code** / enter `http://<host-ip>:8000` to join. Your last host URL is saved automatically for one-tap reconnect.
 
 ---
 
 ## Features
 
-- **Full Preload + Ready Check:** Every client downloads the entire track as an `ArrayBuffer`, decodes it into RAM via Web Audio API (`decodeAudioData`), and reports readiness (`2/2 devices ready`) before playback starts.
-- **2.5-Second Hardware-Clock Start:** `Play`, `Seek` (while playing), and `Sync Now` schedule `anchor_server_ms` 2.5 seconds ahead. Each device calls `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` directly on the hardware audio clock — no `setTimeout` triggers and no `playbackRate` nudging.
-- **10-Ping Lowest-RTT Clock Calibration:** Rapid NTP-style WebSocket bursts run on connect, on **Join Sync Session**, and on **Sync Now**, selecting the lowest-RTT sample.
-- **Directional Sync Guide & Latency Offset:** Per-device slider (`-100ms` to `+100ms`, saved in `localStorage`) with `−10ms` / `−5ms` / `Reset` / `+5ms` / `+10ms` nudge buttons and live RTT/offset comparison across connected devices.
-- **Non-Interrupting Uploads & Shared Queue:** Uploading a new song while music is playing never cuts off the active track — it is appended to the **Up Next Queue** automatically. Use **`+ Queue`**, click any queued track to load it, or tap **Next ⏭**.
-- **URL Import & Song Search (`yt-dlp`):** Paste any supported audio/video URL or search YouTube directly from the web UI. Downloads run in a background thread (`asyncio.to_thread`) without blocking playback or WebSockets.
-- **QR Code Invite & mDNS Discovery:** Host prints an ASCII QR code in the terminal, serves a PNG QR code inside the **Invite / QR** modal, and advertises `_beatsync._tcp.local.` via Zeroconf.
-- **Capacitor Android Wrapper:** Dedicated QR scanner launcher (`@capacitor-mlkit/barcode-scanning`) with saved host persistence (`@capacitor/preferences`) and local HTTP cleartext support.
+- **Minimal Light / Dark UI:** Crisp default light mode with a header sun/moon toggle (saved in `localStorage`) and a collapsed **`Sync Tuning & Audio Settings`** drawer so the main player stays clean on PC and mobile.
+- **Full Preload + Ready Handshake (5s Auto-Ready):** Every client downloads the track as an `ArrayBuffer` into RAM (`decodeAudioData`). Manual selections show a **`Ready (5s)`** countdown button (auto-sends ready after 5s if not tapped); **Play** gates until all devices are ready, and then starts everyone together with a `2.5s` scheduled start.
+- **Auto-Play Next Queue Song:** When a track finishes (or **Next ⏭** is clicked), all clients auto-load the next queued song, auto-report ready immediately, and auto-start in sync with a `2.5s` countdown.
+- **Drag-and-Drop Queue + Delete & Tick Marks:** Reorder **Up Next Queue** via `⋮⋮` drag handle on both desktop and mobile touch. Songs in the queue show a **`✓`** tick badge while **`+ Queue`** stays enabled for repeatable adds. Delete imported/uploaded songs safely with the **`🗑`** button.
+- **Custom Device Naming & Per-Device Volume:** Every connected user can save their own device name (persisted in `localStorage` and broadcast live to everyone) or tap **`✎`** to rename any device. Control each device's volume/mute individually from **Devices & Volume** (`GainNode`), or tap **Stop Local** to silence only your device without pausing others.
+- **2.5-Second Hardware-Clock Start & 10-Ping Calibration:** `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` with lowest-RTT NTP-style WebSocket bursts and **⟳ Sync Now** recalibration.
+- **URL Import & Song Search (`yt-dlp`):** Paste any supported audio/video URL or search YouTube directly from the PC/Termux host UI (`asyncio.to_thread`, non-blocking).
+- **QR Code Invite, mDNS & Auto-Open `start.bat`:** Double-clicking `start.bat` on Windows installs dependencies via `python -m pip`, auto-opens `http://127.0.0.1:8000` in your browser, prints an ASCII QR code, serves `/api/qr` inside the **Invite / QR** modal, and advertises `_beatsync._tcp.local.` via Zeroconf.
+- **Embedded Android Host Server (Capacitor):** Built-in NanoHTTPD + NanoWSD + offline ZXing QR generator inside the Android APK with full protocol parity with `server.py`.
 
 ---
 
@@ -163,9 +165,7 @@ syncwave/
 │   ├── logo.png            # Circular SyncWave logo (512x512)
 │   └── favicon.png         # Circular favicon (64x64)
 ├── music/                  # Local/uploaded/imported audio files (gitignored)
-├── releases/
-│   └── SyncWave-debug.apk  # Ready-to-install Android debug APK
-└── android-app/            # Capacitor Android wrapper & Gradle project
+├── android-app/            # Capacitor Android app, embedded NanoHTTPD host & Gradle project
 ```
 
 ---
