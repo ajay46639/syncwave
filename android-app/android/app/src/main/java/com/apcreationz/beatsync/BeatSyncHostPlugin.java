@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 )
 public class BeatSyncHostPlugin extends Plugin {
     private static BeatSyncServer serverInstance = null;
+    private static volatile boolean hostingModeActive = false;
     private static BeatSyncHostPlugin activeInstance = null;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -71,7 +72,7 @@ public class BeatSyncHostPlugin extends Plugin {
     public void updatePlaybackNotification(PluginCall call) {
         String title = call.getString("title", "SyncWave");
         boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
-        boolean isHosting = serverInstance != null || Boolean.TRUE.equals(call.getBoolean("isHosting", false));
+        boolean isHosting = hostingModeActive || Boolean.TRUE.equals(call.getBoolean("isHosting", false));
 
         if (isPlaying || isHosting) {
             SyncWavePlaybackService.startOrUpdate(getContext(), title, isPlaying, isHosting);
@@ -195,8 +196,12 @@ public class BeatSyncHostPlugin extends Plugin {
 
     @PluginMethod
     public void startServer(PluginCall call) {
+        boolean silent = Boolean.TRUE.equals(call.getBoolean("silent", false));
         if (serverInstance != null) {
-            SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+            if (!silent) {
+                hostingModeActive = true;
+                SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+            }
             call.resolve(buildStatusObject(true));
             return;
         }
@@ -206,7 +211,10 @@ public class BeatSyncHostPlugin extends Plugin {
             // 0 timeout prevents NanoWSD from dropping idle WebSocket clients
             server.start(0, false);
             serverInstance = server;
-            SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+            if (!silent) {
+                hostingModeActive = true;
+                SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+            }
             call.resolve(buildStatusObject(true));
         } catch (IOException e) {
             try {
@@ -214,7 +222,10 @@ public class BeatSyncHostPlugin extends Plugin {
                 BeatSyncServer server = new BeatSyncServer(getContext(), fallbackPort);
                 server.start(0, false);
                 serverInstance = server;
-                SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+                if (!silent) {
+                    hostingModeActive = true;
+                    SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
+                }
                 call.resolve(buildStatusObject(true));
             } catch (IOException retryErr) {
                 call.reject("Failed to start embedded host server: " + retryErr.getMessage(), retryErr);
@@ -224,6 +235,7 @@ public class BeatSyncHostPlugin extends Plugin {
 
     @PluginMethod
     public void stopServer(PluginCall call) {
+        hostingModeActive = false;
         if (serverInstance != null) {
             try {
                 serverInstance.stop();
@@ -245,10 +257,13 @@ public class BeatSyncHostPlugin extends Plugin {
     private JSObject buildStatusObject(boolean running) {
         JSObject ret = new JSObject();
         ret.put("running", running);
+        ret.put("hosting", hostingModeActive);
         if (running && serverInstance != null) {
+            int port = serverInstance.getPort();
             ret.put("ip", BeatSyncServer.getLocalIpAddress());
-            ret.put("port", serverInstance.getPort());
+            ret.put("port", port);
             ret.put("url", serverInstance.getLanUrl());
+            ret.put("localUrl", "http://127.0.0.1:" + port);
         }
         return ret;
     }

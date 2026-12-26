@@ -49,53 +49,80 @@
       --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
       --backdrop: rgba(6, 8, 13, 0.78);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      margin: 0;
+      padding: 0;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      justify-content: center;
-      padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + env(safe-area-inset-bottom, 0px));
       transition: background 0.18s ease, color 0.18s ease;
     }
-    html.native-app body {
-      padding-top: max(env(safe-area-inset-top, 0px), 12px);
-      padding-bottom: calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + max(env(safe-area-inset-bottom, 0px), 16px));
+    .app-shell {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--bg);
+      overflow: hidden;
+      touch-action: pan-y;
     }
-    .container {
+    .app-top-bar {
+      flex-shrink: 0;
       width: 100%;
       max-width: 600px;
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 0;
+      z-index: 40;
+    }
+    html.native-app .app-top-bar {
+      padding-top: max(env(safe-area-inset-top, 0px), 8px);
+    }
+    .app-scroll {
+      flex: 1;
+      width: 100%;
+      max-width: 600px;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: contain;
+      padding: 10px 12px 24px;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
     header {
-      position: sticky;
-      top: calc(8px + env(safe-area-inset-top, 0px));
-      z-index: 40;
+      width: 100%;
+      min-width: 0;
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
       box-shadow: var(--shadow);
-      padding: 10px 12px;
+      padding: 9px 12px;
       border-radius: 14px;
-    }
-    html.native-app header {
-      top: max(env(safe-area-inset-top, 0px), 8px);
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 7px;
       font-weight: 700;
-      font-size: 1.02rem;
+      font-size: 1rem;
       min-width: 0;
+      overflow: hidden;
     }
     .brand-logo {
       width: 28px;
@@ -145,11 +172,14 @@
       font-variant-numeric: tabular-nums;
     }
     .card {
+      width: 100%;
+      min-width: 0;
+      overflow-x: hidden;
       background: var(--panel);
       border: 1px solid var(--panel-border);
       box-shadow: var(--shadow);
       border-radius: 14px;
-      padding: 16px;
+      padding: 15px;
     }
     .tab-panel {
       display: none;
@@ -271,10 +301,18 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
+      min-width: 0;
+    }
+    .search-row .text-input {
+      flex: 1 1 100%;
+    }
+    .search-row button {
+      flex: 1 1 40%;
     }
     .text-input {
       flex: 1;
-      min-width: 170px;
+      min-width: 0;
+      width: 100%;
       background: var(--panel-soft);
       border: 1px solid var(--panel-border);
       border-radius: 10px;
@@ -288,7 +326,60 @@
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
+      min-width: 0;
       margin-bottom: 10px;
+    }
+    .library-tools .text-input {
+      flex: 1 1 160px;
+    }
+    .home-hint-card {
+      text-align: center;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+    .home-hint-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+    }
+    .bs-room-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+    }
+    .bs-room-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.81rem;
+      color: var(--muted);
+      min-width: 0;
+    }
+    .bs-room-top strong { color: var(--text); }
+    .bs-room-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .bs-room-actions > * {
+      flex: 1 1 auto;
+      text-align: center;
+      justify-content: center;
     }
     .sort-select {
       background: var(--panel-soft);
@@ -666,6 +757,7 @@
     .device-name-bar {
       display: flex;
       gap: 8px;
+      min-width: 0;
       margin-bottom: 10px;
     }
     .device-list {
@@ -676,8 +768,10 @@
     }
     .device-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      min-width: 0;
       padding: 9px 11px;
       border-radius: 10px;
       background: var(--panel-soft);
@@ -688,9 +782,9 @@
       display: flex;
       align-items: center;
       gap: 5px;
-      min-width: 108px;
-      max-width: 150px;
-      flex-shrink: 0;
+      min-width: 0;
+      max-width: 48%;
+      flex: 1 1 100px;
     }
     .device-label {
       font-weight: 600;
@@ -708,19 +802,17 @@
       flex-shrink: 0;
     }
     .rename-btn { padding: 2px 5px; font-size: 0.7rem; border-radius: 6px; flex-shrink: 0; }
-    .device-vol-slider { flex: 1; min-width: 65px; }
+    .device-vol-slider { flex: 1 1 70px; min-width: 60px; }
     .device-vol-pct {
       min-width: 34px;
       text-align: right;
       font-size: 0.74rem;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
     }
     .mini-player-dock {
-      position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+      flex-shrink: 0;
       width: 100%;
       max-width: 600px;
       height: var(--mini-player-h);
@@ -787,10 +879,7 @@
       flex-shrink: 0;
     }
     .bottom-nav {
-      position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      bottom: 0;
+      flex-shrink: 0;
       width: 100%;
       max-width: 600px;
       height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
@@ -800,8 +889,14 @@
       border-left: 1px solid var(--panel-border);
       border-right: 1px solid var(--panel-border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       z-index: 60;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    html.native-app .bottom-nav {
+      height: calc(var(--bottom-nav-h) + max(env(safe-area-inset-bottom, 0px), 8px));
+      padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
     }
     .nav-item {
       background: transparent;
@@ -833,9 +928,10 @@
       justify-content: center;
       align-items: center;
       gap: 4px;
-      padding: 6px 0 2px;
-      font-size: 0.72rem;
+      padding: 8px 0 12px;
+      font-size: 0.74rem;
       color: var(--muted);
+      flex-shrink: 0;
     }
     .built-by-link {
       display: inline-flex;
@@ -978,12 +1074,26 @@
       border: 1px solid var(--panel-border);
       color: var(--muted);
     }
-    html.native-app .mini-player-dock {
-      bottom: calc(var(--bottom-nav-h) + max(env(safe-area-inset-bottom, 0px), 16px));
+    .hidden { display: none !important; }
+    @media (max-width: 480px) {
+      .app-top-bar { padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 0; }
+      html.native-app .app-top-bar { padding-top: max(env(safe-area-inset-top, 0px), 6px); }
+      .app-scroll { padding: 8px 10px 22px; gap: 10px; }
+      header { padding: 8px 10px; gap: 6px; }
+      .brand { gap: 5px; }
+      .brand-logo { width: 24px; height: 24px; }
+      .brand span.brand-title { font-size: 0.92rem; }
+      .version-badge { font-size: 0.58rem; padding: 1px 5px; }
+      .header-right { gap: 5px; }
+      .status-pill { font-size: 0.64rem; padding: 3px 7px; }
+      button.icon-btn { width: 30px; height: 30px; font-size: 0.86rem; }
+      .invite-btn { padding: 5px 8px; font-size: 0.72rem; }
+      .controls button { flex: 1 1 40%; min-width: 0; }
+      .card { padding: 13px; }
     }
-    html.native-app .bottom-nav {
-      height: calc(var(--bottom-nav-h) + max(env(safe-area-inset-bottom, 0px), 16px));
-      padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+    @media (max-width: 350px) {
+      .version-badge { display: none; }
+      .status-pill { display: none; }
     }
     .tab-app-content {
       display: flex;
@@ -1028,208 +1138,167 @@
       gap: 8px;
       margin-top: 6px;
     }
-    .hidden { display: none !important; }
-    @media (max-width: 480px) {
-      header { padding: 9px 10px; gap: 6px; }
-      .brand { gap: 5px; }
-      .brand-logo { width: 24px; height: 24px; }
-      .brand span.brand-title { font-size: 0.92rem; }
-      .version-badge { font-size: 0.6rem; padding: 1px 5px; }
-      .header-right { gap: 5px; }
-      .status-pill { font-size: 0.66rem; padding: 4px 7px; }
-      button.icon-btn { width: 30px; height: 30px; font-size: 0.88rem; }
-      .invite-btn { padding: 5px 8px; font-size: 0.72rem; }
-      .controls button { flex: 1 1 40%; min-width: 0; }
-      .card { padding: 14px; }
-    }
-    @media (max-width: 370px) {
-      header { justify-content: center; }
-      .brand, .header-right { justify-content: center; }
-    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
-        <span class="brand-title">SyncWave</span>
-        <span class="version-badge">v2.2.0</span>
-        <div id="connDot" class="dot" title="Connection status"></div>
+  <div id="inviteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="inviteModalTitle">Invite Guests</h3>
+        <button id="closeInviteBtn" type="button" class="mini-btn" aria-label="Close">×</button>
       </div>
-      <div class="header-right">
-        <span id="clientCount" class="status-pill">1 connected</span>
-        <button id="themeToggleBtn" type="button" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
-        <button id="inviteBtn" type="button" class="invite-btn" title="Show QR code to invite guests">Invite / QR</button>
+      <div class="qr-frame">
+        <img id="inviteQrImg" alt="Scan QR code to join SyncWave LAN" />
       </div>
-    </header>
+      <div class="invite-url-row">
+        <div id="inviteUrlText" class="invite-url-box">Loading host URL...</div>
+        <button id="copyInviteBtn" type="button" class="mini-btn">Copy</button>
+      </div>
+      <p class="invite-note">Scan with any phone camera to join directly in the browser.</p>
+    </div>
+  </div>
 
-    <div id="inviteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="inviteModalTitle">Invite Guests</h3>
-          <button id="closeInviteBtn" type="button" class="mini-btn" aria-label="Close">×</button>
+  <div class="app-shell">
+    <div class="app-top-bar">
+      <header>
+        <div class="brand">
+          <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
+          <span class="brand-title">SyncWave</span>
+          <span class="version-badge">v2.2.0</span>
+          <div id="connDot" class="dot" title="Connection status"></div>
         </div>
-        <div class="qr-frame">
-          <img id="inviteQrImg" alt="Scan QR code to join SyncWave LAN" />
+        <div class="header-right">
+          <span id="clientCount" class="status-pill">1 online</span>
+          <button id="themeToggleBtn" type="button" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+          <button id="inviteBtn" type="button" class="invite-btn" title="Show QR code to invite guests">QR</button>
         </div>
-        <div class="invite-url-row">
-          <div id="inviteUrlText" class="invite-url-box">Loading host URL...</div>
-          <button id="copyInviteBtn" type="button" class="mini-btn">Copy</button>
-        </div>
-        <p class="invite-note">Scan with any phone camera to join directly in the browser.</p>
-      </div>
+      </header>
     </div>
 
-    <div id="unlockBanner" class="card unlock-banner">
-      <p>Tap once to unlock synchronized audio playback.</p>
-      <button id="joinBtn" type="button">Join Sync Session</button>
-    </div>
-
-    <div id="appDownloadBanner" class="card app-banner hidden">
-      <div class="app-banner-info">
-        <div class="app-banner-title">Get SyncWave for Android (v2.2.0)</div>
-        <div class="app-banner-sub">Host rooms offline, scan QR codes, and use native features.</div>
+    <main id="appScroll" class="app-scroll">
+      <div id="unlockBanner" class="card unlock-banner">
+        <p>Tap once to unlock audio playback.</p>
+        <button id="joinBtn" type="button">Enable Audio</button>
       </div>
-      <div class="app-banner-actions">
-        <a id="appDownloadLink" class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download App</a>
-        <button id="dismissAppBannerBtn" type="button" class="mini-btn" aria-label="Dismiss">×</button>
+
+      <div id="appDownloadBanner" class="card app-banner hidden">
+        <div class="app-banner-info">
+          <div class="app-banner-title">Get SyncWave for Android (v2.2.0)</div>
+          <div class="app-banner-sub">Search, download, and play offline inside the app.</div>
+        </div>
+        <div class="app-banner-actions">
+          <a id="appDownloadLink" class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download App</a>
+          <button id="dismissAppBannerBtn" type="button" class="mini-btn" aria-label="Dismiss">×</button>
+        </div>
       </div>
-    </div>
 
-    <input id="fileInput" type="file" accept="audio/*" />
+      <input id="fileInput" type="file" accept="audio/*" />
 
-    <!-- TAB 1: HOME (Unified Search, URL Import & Upload) -->
-    <section id="tab-home" class="tab-panel active" role="tabpanel">
-      <div class="tab-app-content">
-        <div class="card">
-          <div class="section-header">
-            <h2>Search &amp; Add Music</h2>
+      <!-- TAB 1: HOME (Online Song Search & Downloader ONLY) -->
+      <section id="tab-home" class="tab-panel active" role="tabpanel">
+        <div class="tab-app-content">
+          <div class="card">
+            <div class="section-header">
+              <h2>Search &amp; Download</h2>
+            </div>
+            <div class="search-row">
+              <input
+                id="importInput"
+                class="text-input"
+                type="text"
+                placeholder="Search songs online or paste URL..."
+              />
+              <button id="searchSongBtn" type="button">Search</button>
+              <button id="importUrlBtn" type="button" class="secondary">Download URL</button>
+            </div>
+            <div id="importStatus" class="import-status"></div>
+            <ul id="searchResults" class="search-results"></ul>
+          </div>
+
+          <div id="homeHintCard" class="card home-hint-card">
+            <div class="home-hint-icon">🎧</div>
+            <p>Search any song above or paste a link to save it straight to your <strong>Library</strong>.</p>
+            <button id="homeGoLibraryBtn" type="button" class="secondary">Open Library</button>
+          </div>
+        </div>
+
+        <div class="card app-only-gate hidden">
+          <div class="app-only-icon">🎵</div>
+          <h2>Available in the SyncWave Android App</h2>
+          <p>Search songs online, download links permanently, and manage your library inside the Android app.</p>
+          <div class="app-only-actions">
+            <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
+            <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIBRARY (All Songs, Liked, Search, Sort, Sizes & Delete) -->
+      <section id="tab-library" class="tab-panel" role="tabpanel">
+        <div class="tab-app-content">
+          <div class="card">
+            <div class="section-header">
+              <h2>Library</h2>
+              <div class="header-actions">
+                <button id="scanPhoneMusicBtn" type="button" class="mini-btn hidden">Scan Phone</button>
+                <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+              </div>
+            </div>
+            <div class="storage-summary">
+              <div>
+                <div id="libraryStorageTotal" class="storage-total">0.00 MB</div>
+                <div id="libraryCount" class="storage-sub">0 songs stored</div>
+              </div>
+              <span id="libraryLikedStat" class="platform-tag">0 liked</span>
+            </div>
+            <div class="library-tools">
+              <input
+                id="librarySearchInput"
+                class="text-input"
+                type="text"
+                placeholder="Search your songs..."
+              />
+              <select id="librarySortSelect" class="sort-select" aria-label="Sort library songs">
+                <option value="name">Name (A–Z)</option>
+                <option value="date_desc">Date (Newest)</option>
+                <option value="date_asc">Date (Oldest)</option>
+                <option value="size_desc">Size (Largest)</option>
+                <option value="size_asc">Size (Smallest)</option>
+              </select>
+            </div>
+            <div class="chip-row">
+              <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
+              <button id="filterLikedBtn" type="button" class="filter-chip">♥ Liked (<span id="likedCount">0</span>)</button>
+            </div>
+            <ul id="trackList" class="track-list"></ul>
+          </div>
+        </div>
+
+        <div class="card app-only-gate hidden">
+          <div class="app-only-icon">📚</div>
+          <h2>Available in the SyncWave Android App</h2>
+          <p>Browse your saved songs, Liked Songs, file sizes, durations, sort/search, and delete tracks inside the app.</p>
+          <div class="app-only-actions">
+            <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
+            <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BEATSYNC (LAN Party Room, Upload, Queue & Devices) -->
+      <section id="tab-beatsync" class="tab-panel" role="tabpanel">
+        <div class="card bs-room-card">
+          <div class="bs-room-top">
+            <span>Keep devices on the <strong>same Wi-Fi or hotspot</strong>.</span>
+            <span id="bsRoomStatusTag" class="platform-tag">Local Ready</span>
+          </div>
+          <div class="bs-room-actions">
+            <button id="bsInviteBtn" type="button" class="invite-btn">Host Room / QR</button>
+            <button id="bsJoinRoomBtn" type="button" class="secondary hidden">Join Room (QR)</button>
             <label class="upload-label" for="fileInput">+ Upload Audio</label>
           </div>
-          <div class="search-row">
-            <input
-              id="importInput"
-              class="text-input"
-              type="text"
-              placeholder="Search local songs, online, or paste URL..."
-            />
-            <button id="searchSongBtn" type="button" class="secondary">Search Online</button>
-            <button id="importUrlBtn" type="button">Import URL</button>
-          </div>
-          <div id="importStatus" class="import-status"></div>
-          <div id="uploadStatus" class="upload-status"></div>
-          <ul id="searchResults" class="search-results"></ul>
+          <div id="bsUploadStatus" class="upload-status"></div>
         </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h3 id="homeLocalTitle">Local Songs</h3>
-            <span id="homeLocalCount" class="queue-count">0 songs</span>
-          </div>
-          <ul id="homeTrackList" class="track-list"></ul>
-        </div>
-      </div>
-
-      <div class="card app-only-gate hidden">
-        <div class="app-only-icon">🎵</div>
-        <h2>Available in the SyncWave Android App</h2>
-        <p>Search songs online, import links directly, and keep your music library synced offline inside the Android app.</p>
-        <div class="app-only-actions">
-          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
-          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: LIBRARY (All Songs, Liked Songs, Search & Sort) -->
-    <section id="tab-library" class="tab-panel" role="tabpanel">
-      <div class="tab-app-content">
-        <div class="card">
-          <div class="section-header">
-            <h2>Library</h2>
-            <div class="header-actions">
-              <button id="scanPhoneMusicBtn" type="button" class="mini-btn hidden">Scan Phone Music</button>
-              <span id="libraryCount" class="queue-count">0 songs</span>
-            </div>
-          </div>
-          <div class="library-tools">
-            <input
-              id="librarySearchInput"
-              class="text-input"
-              type="text"
-              placeholder="Search library songs..."
-            />
-            <select id="librarySortSelect" class="sort-select" aria-label="Sort library songs">
-              <option value="name">Name (A–Z)</option>
-              <option value="date_desc">Date (Newest)</option>
-              <option value="date_asc">Date (Oldest)</option>
-              <option value="size_desc">Size (Largest)</option>
-              <option value="size_asc">Size (Smallest)</option>
-            </select>
-          </div>
-          <div class="chip-row">
-            <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
-            <button id="filterLikedBtn" type="button" class="filter-chip">♥ Liked (<span id="likedCount">0</span>)</button>
-          </div>
-          <ul id="trackList" class="track-list"></ul>
-        </div>
-      </div>
-
-      <div class="card app-only-gate hidden">
-        <div class="app-only-icon">📚</div>
-        <h2>Available in the SyncWave Android App</h2>
-        <p>Browse your full music library, manage Liked Songs, sort by date or size, and scan pre-downloaded phone music in the app.</p>
-        <div class="app-only-actions">
-          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
-          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: STORAGE (Space Used, Size, Duration & Delete) -->
-    <section id="tab-storage" class="tab-panel" role="tabpanel">
-      <div class="tab-app-content">
-        <div class="card">
-          <div class="section-header">
-            <h2>Storage</h2>
-            <div class="header-actions">
-              <span id="storagePlatformTag" class="platform-tag">Browser</span>
-              <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
-            </div>
-          </div>
-          <div class="storage-summary">
-            <div>
-              <div id="storageTotalText" class="storage-total">0.0 MB</div>
-              <div id="storageCountText" class="storage-sub">0 songs stored on host</div>
-            </div>
-            <label class="upload-label" for="fileInput">+ Add</label>
-          </div>
-          <ul id="storageList" class="track-list"></ul>
-        </div>
-      </div>
-
-      <div class="card app-only-gate hidden">
-        <div class="app-only-icon">💾</div>
-        <h2>Available in the SyncWave Android App</h2>
-        <p>Inspect saved audio file sizes, durations, and permanently manage your device storage inside the Android app.</p>
-        <div class="app-only-actions">
-          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
-          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: BEATSYNC (LAN Party Sync, Queue & Devices) -->
-    <section id="tab-beatsync" class="tab-panel" role="tabpanel">
-      <div class="card wifi-guide">
-        <span>Keep all devices on the <strong>same Wi-Fi or hotspot</strong>.</span>
-        <div class="header-actions">
-          <label class="upload-label" for="fileInput">+ Upload Audio</label>
-          <button id="bsInviteBtn" type="button" class="invite-btn">Host / Invite QR</button>
-        </div>
-      </div>
-      <div id="bsUploadStatus" class="upload-status"></div>
 
       <div class="card now-playing">
         <div id="trackTitle" class="track-title">No track selected</div>
@@ -1312,62 +1381,59 @@
       </div>
     </section>
 
-    <footer class="brand-footer">
-      <span>Built by</span>
-      <a
-        class="built-by-link"
-        href="https://apcreationz.vercel.app"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="apcreationz"
-      >
-        <span>apcreationz</span>
-        <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-          <polyline points="15 3 21 3 21 9" />
-          <line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
-      </a>
-    </footer>
-  </div>
+      <footer class="brand-footer">
+        <span>Built by</span>
+        <a
+          class="built-by-link"
+          href="https://apcreationz.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="apcreationz"
+        >
+          <span>apcreationz</span>
+          <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </footer>
+    </main>
 
-  <!-- Persistent Mini-Player Dock -->
-  <div id="miniPlayer" class="mini-player-dock" aria-label="Now Playing mini player">
-    <div class="mini-progress-track">
-      <div id="miniProgressFill" class="mini-progress-fill"></div>
-    </div>
-    <div class="mini-player-inner">
-      <img src="/static/logo.png" alt="Track art" class="mini-art" />
-      <div id="miniPlayerMeta" class="mini-meta" title="Open BeatSync player">
-        <div id="miniTrackTitle" class="mini-title">No track selected</div>
-        <div id="miniTrackStatus" class="mini-status">Ready</div>
+    <!-- Fixed Mini-Player Dock (flex child above bottom nav) -->
+    <div id="miniPlayer" class="mini-player-dock" aria-label="Now Playing mini player">
+      <div class="mini-progress-track">
+        <div id="miniProgressFill" class="mini-progress-fill"></div>
       </div>
-      <div class="mini-controls">
-        <button id="miniPlayPauseBtn" type="button" class="mini-btn" aria-label="Play or pause">Play</button>
-        <button id="miniNextBtn" type="button" class="mini-btn" disabled aria-label="Next track">⏭</button>
+      <div class="mini-player-inner">
+        <img src="/static/logo.png" alt="Track art" class="mini-art" />
+        <div id="miniPlayerMeta" class="mini-meta" title="Open BeatSync player">
+          <div id="miniTrackTitle" class="mini-title">No track selected</div>
+          <div id="miniTrackStatus" class="mini-status">Ready</div>
+        </div>
+        <div class="mini-controls">
+          <button id="miniPlayPauseBtn" type="button" class="mini-btn" aria-label="Play or pause">Play</button>
+          <button id="miniNextBtn" type="button" class="mini-btn" disabled aria-label="Next track">⏭</button>
+        </div>
       </div>
     </div>
-  </div>
 
-  <!-- 4-Tab Bottom Navigation -->
-  <nav class="bottom-nav" role="tablist" aria-label="Main navigation">
-    <button type="button" class="nav-item active" data-tab="home" role="tab" aria-selected="true">
-      <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" /></svg>
-      <span>Home</span>
-    </button>
-    <button type="button" class="nav-item" data-tab="library" role="tab" aria-selected="false">
-      <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="M10 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="m16 5 4 14.5" /></svg>
-      <span>Library</span>
-    </button>
-    <button type="button" class="nav-item" data-tab="storage" role="tab" aria-selected="false">
-      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" /></svg>
-      <span>Storage</span>
-    </button>
-    <button type="button" class="nav-item" data-tab="beatsync" role="tab" aria-selected="false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" /><path d="M8.5 8.5a5 5 0 0 0 0 7" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M5.5 5.5a9 9 0 0 0 0 13" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></svg>
-      <span>BeatSync</span>
-    </button>
-  </nav>
+    <!-- Fixed 3-Tab Bottom Navigation -->
+    <nav class="bottom-nav" role="tablist" aria-label="Main navigation">
+      <button type="button" class="nav-item active" data-tab="home" role="tab" aria-selected="true">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <span>Home</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="library" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="M10 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="m16 5 4 14.5" /></svg>
+        <span>Library</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="beatsync" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" /><path d="M8.5 8.5a5 5 0 0 0 0 7" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M5.5 5.5a9 9 0 0 0 0 13" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></svg>
+        <span>BeatSync</span>
+      </button>
+    </nav>
+  </div>
 
   <script>
     const IS_NATIVE_APP = !!(
@@ -1381,27 +1447,30 @@
       document.documentElement.classList.add("native-app");
     }
 
+    const appScrollEl = document.getElementById("appScroll");
     const appDownloadBannerEl = document.getElementById("appDownloadBanner");
     const appDownloadLinkEl = document.getElementById("appDownloadLink");
     const dismissAppBannerBtn = document.getElementById("dismissAppBannerBtn");
-    const storagePlatformTagEl = document.getElementById("storagePlatformTag");
     const bsUploadStatusEl = document.getElementById("bsUploadStatus");
+    const bsRoomStatusTagEl = document.getElementById("bsRoomStatusTag");
+    const bsJoinRoomBtn = document.getElementById("bsJoinRoomBtn");
 
     appDownloadLinkEl.href = APP_DOWNLOAD_URL;
-    storagePlatformTagEl.textContent = IS_NATIVE_APP ? "Android App" : "Browser Guest";
 
     if (IS_NATIVE_APP) {
       appDownloadBannerEl.classList.add("hidden");
+      bsJoinRoomBtn.classList.remove("hidden");
     } else {
       let bannerDismissed = false;
       try { bannerDismissed = sessionStorage.getItem("syncwave_hide_apk_banner") === "1"; } catch (e) {}
       if (!bannerDismissed) {
         appDownloadBannerEl.classList.remove("hidden");
       }
-      // Browser visitors: gate Home, Library, and Storage behind Android App card.
-      document.querySelectorAll("#tab-home .tab-app-content, #tab-library .tab-app-content, #tab-storage .tab-app-content")
+      bsRoomStatusTagEl.textContent = "Browser Guest";
+      // Browser visitors: gate Home and Library behind Android App card.
+      document.querySelectorAll("#tab-home .tab-app-content, #tab-library .tab-app-content")
         .forEach((el) => el.classList.add("hidden"));
-      document.querySelectorAll("#tab-home .app-only-gate, #tab-library .app-only-gate, #tab-storage .app-only-gate")
+      document.querySelectorAll("#tab-home .app-only-gate, #tab-library .app-only-gate")
         .forEach((el) => el.classList.remove("hidden"));
     }
     dismissAppBannerBtn.addEventListener("click", () => {
@@ -1444,10 +1513,10 @@
       tabPanels.forEach((panel) => {
         panel.classList.toggle("active", panel.id === `tab-${tabName}`);
       });
-      if (tabName === "storage" && IS_NATIVE_APP) {
+      if (tabName === "library" && IS_NATIVE_APP) {
         fetchStorage();
       }
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (appScrollEl) appScrollEl.scrollTop = 0;
     }
     navButtons.forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -1551,17 +1620,20 @@
     const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
     const myDeviceNameInput = document.getElementById("myDeviceNameInput");
     const saveDeviceNameBtn = document.getElementById("saveDeviceNameBtn");
-    const homeTrackListEl = document.getElementById("homeTrackList");
-    const homeLocalTitleEl = document.getElementById("homeLocalTitle");
-    const homeLocalCountEl = document.getElementById("homeLocalCount");
     const trackListEl = document.getElementById("trackList");
     const libraryCountEl = document.getElementById("libraryCount");
+    const libraryStorageTotalEl = document.getElementById("libraryStorageTotal");
+    const libraryLikedStatEl = document.getElementById("libraryLikedStat");
     const likedCountEl = document.getElementById("likedCount");
     const librarySearchInput = document.getElementById("librarySearchInput");
     const librarySortSelect = document.getElementById("librarySortSelect");
     const scanPhoneMusicBtn = document.getElementById("scanPhoneMusicBtn");
     const filterAllBtn = document.getElementById("filterAllBtn");
     const filterLikedBtn = document.getElementById("filterLikedBtn");
+    const homeHintCardEl = document.getElementById("homeHintCard");
+    const homeGoLibraryBtn = document.getElementById("homeGoLibraryBtn");
+
+    homeGoLibraryBtn.addEventListener("click", () => switchTab("library"));
 
     let librarySort = "name";
     try {
@@ -1598,12 +1670,8 @@
         }
       });
     }
-    const storageListEl = document.getElementById("storageList");
-    const storageTotalTextEl = document.getElementById("storageTotalText");
-    const storageCountTextEl = document.getElementById("storageCountText");
     const refreshStorageBtn = document.getElementById("refreshStorageBtn");
     const fileInput = document.getElementById("fileInput");
-    const uploadStatusEl = document.getElementById("uploadStatus");
     const importInput = document.getElementById("importInput");
     const importUrlBtn = document.getElementById("importUrlBtn");
     const searchSongBtn = document.getElementById("searchSongBtn");
@@ -1644,9 +1712,18 @@
       fetchTracks().then(fetchStorage);
     });
 
-    // Invite QR modal
+    // Invite QR modal & native BeatSync room hosting/joining
     let currentInviteUrl = "";
     async function openInviteModal() {
+      if (IS_NATIVE_APP) {
+        try {
+          const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+          if (hostPlugin && hostPlugin.startServer) {
+            await hostPlugin.startServer({ silent: false });
+            bsRoomStatusTagEl.textContent = "Hosting Room";
+          }
+        } catch (e) {}
+      }
       inviteModal.classList.remove("hidden");
       inviteQrImg.src = `/api/qr?t=${Date.now()}`;
       inviteUrlTextEl.textContent = "Loading host URL...";
@@ -1661,6 +1738,34 @@
         inviteUrlTextEl.textContent = currentInviteUrl;
       }
     }
+    bsJoinRoomBtn.addEventListener("click", async () => {
+      try {
+        const scanner = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
+        if (scanner) {
+          const perm = await scanner.requestPermissions();
+          if (perm && perm.camera && perm.camera !== "granted" && perm.camera !== "limited") {
+            showUploadStatus("Camera permission denied.", true);
+            return;
+          }
+          const result = await scanner.scan();
+          const barcode = result && result.barcodes && result.barcodes[0];
+          const value = barcode && (barcode.rawValue || barcode.displayValue);
+          if (value && (value.startsWith("http://") || value.startsWith("https://"))) {
+            window.location.href = value;
+            return;
+          }
+        }
+        const manualUrl = prompt("Enter host room URL (e.g. http://192.168.1.45:8000):");
+        if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
+          window.location.href = manualUrl.trim();
+        }
+      } catch (e) {
+        const manualUrl = prompt("Enter host room URL (e.g. http://192.168.1.45:8000):");
+        if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
+          window.location.href = manualUrl.trim();
+        }
+      }
+    });
     function closeInviteModal() { inviteModal.classList.add("hidden"); }
     inviteBtn.addEventListener("click", openInviteModal);
     bsInviteBtn.addEventListener("click", openInviteModal);
@@ -1706,7 +1811,7 @@
       }
       if (isImporting) return;
       setImportBusy(true);
-      setImportStatus("Downloading to host...", "var(--green)");
+      setImportStatus("Downloading to your Library...", "var(--green)");
       try {
         const res = await fetch("/api/import-url", {
           method: "POST",
@@ -1715,10 +1820,11 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
-        setImportStatus(`Added: ${data.name}`, "var(--green)");
+        setImportStatus(`Saved to Library: ${data.name}`, "var(--green)");
         importInput.value = "";
         searchResultsEl.innerHTML = "";
-        renderHomeTracks();
+        if (homeHintCardEl) homeHintCardEl.classList.remove("hidden");
+        fetchTracks().then(fetchStorage);
       } catch (err) {
         setImportStatus(err.message || "Import failed.", "var(--amber)");
       } finally {
@@ -1742,9 +1848,11 @@
         const results = data.results || [];
         if (results.length === 0) {
           setImportStatus("No online results found.", "var(--amber)");
+          if (homeHintCardEl) homeHintCardEl.classList.remove("hidden");
           return;
         }
-        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — tap to import.`, "var(--green)");
+        if (homeHintCardEl) homeHintCardEl.classList.add("hidden");
+        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — tap to download.`, "var(--green)");
         results.slice(0, 5).forEach((item) => {
           const li = document.createElement("li");
           const btn = document.createElement("button");
@@ -1772,24 +1880,6 @@
     }
     importUrlBtn.addEventListener("click", () => runImportUrl(importInput.value));
     searchSongBtn.addEventListener("click", runSongSearch);
-    let autoSearchTimer = null;
-    importInput.addEventListener("input", () => {
-      const localMatches = renderHomeTracks();
-      if (autoSearchTimer) { clearTimeout(autoSearchTimer); autoSearchTimer = null; }
-      const val = (importInput.value || "").trim();
-      if (!val || val.startsWith("http://") || val.startsWith("https://")) {
-        return;
-      }
-      if (val.length >= 3 && localMatches === 0 && !isImporting) {
-        autoSearchTimer = setTimeout(() => {
-          autoSearchTimer = null;
-          const currentVal = (importInput.value || "").trim();
-          if (currentVal === val && !isImporting) {
-            runSongSearch();
-          }
-        }, 550);
-      }
-    });
     importInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const val = (importInput.value || "").trim();
@@ -2477,8 +2567,8 @@
         } else if (msg.type === "tracks_updated") {
           cachedTracks = msg.tracks || [];
           renderAllTrackViews();
-          const storagePanel = document.getElementById("tab-storage");
-          if (storagePanel && storagePanel.classList.contains("active")) {
+          const libraryPanel = document.getElementById("tab-library");
+          if (libraryPanel && libraryPanel.classList.contains("active")) {
             fetchStorage();
           } else {
             probeTrackSizes();
@@ -2899,9 +2989,13 @@
 
       if (opts.showMeta) {
         const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+        const dur = typeof t.duration_sec === "number"
+          ? t.duration_sec
+          : (typeof t.duration === "number" ? t.duration : trackDurationCache[t.url]);
         const dateStr = formatShortDate(t.modified_ms);
         const parts = [];
         if (typeof bytes === "number" && isFinite(bytes)) parts.push(formatMB(bytes));
+        if (typeof dur === "number" && isFinite(dur) && dur > 0) parts.push(formatTime(dur));
         if (dateStr) parts.push(dateStr);
         if (t.source === "device") parts.push("Phone");
         if (parts.length > 0) {
@@ -2919,7 +3013,7 @@
       if (isActive) {
         const badge = document.createElement("span");
         badge.className = "badge";
-        badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
+        badge.textContent = activeBufferUrl === t.url ? "READY" : "LOAD";
         actions.appendChild(badge);
       }
 
@@ -2955,6 +3049,35 @@
         }
       };
       actions.appendChild(addBtn);
+
+      if (opts.showDelete && t.source !== "device") {
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "mini-btn danger";
+        deleteBtn.textContent = "🗑";
+        deleteBtn.title = "Delete permanently";
+        deleteBtn.setAttribute("aria-label", `Delete ${t.name}`);
+        deleteBtn.onclick = async (e) => {
+          e.stopPropagation();
+          if (!confirm(`Delete "${t.name}" permanently from your library and queue?`)) return;
+          try {
+            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+            delete trackSizeCache[t.url];
+            delete trackDurationCache[t.url];
+            likedUrls.delete(t.url);
+            saveLiked();
+            cachedTracks = cachedTracks.filter((x) => x.url !== t.url);
+            storageTracks = storageTracks.filter((x) => x.url !== t.url);
+            showUploadStatus(`Deleted "${t.name}".`, false, 2500);
+            fetchStorage();
+          } catch (err) {
+            alert(err.message || "Delete failed.");
+          }
+        };
+        actions.appendChild(deleteBtn);
+      }
       li.appendChild(actions);
 
       li.onclick = async () => {
@@ -2965,26 +3088,6 @@
         switchTab("beatsync");
       };
       return li;
-    }
-
-    function renderHomeTracks() {
-      const q = (importInput.value || "").trim().toLowerCase();
-      const filtered = q && !q.startsWith("http")
-        ? cachedTracks.filter((t) => t.name.toLowerCase().includes(q))
-        : cachedTracks;
-      homeLocalTitleEl.textContent = q && !q.startsWith("http") ? "Matching Local Songs" : "Local Songs";
-      homeLocalCountEl.textContent = `${filtered.length} song${filtered.length === 1 ? "" : "s"}`;
-      homeTrackListEl.innerHTML = "";
-      if (!filtered.length) {
-        const li = document.createElement("li");
-        li.className = "empty-msg";
-        li.textContent = q ? "No local match — searching online..." : "No songs yet. Upload or import audio above.";
-        homeTrackListEl.appendChild(li);
-        return 0;
-      }
-      const queuedUrls = new Set(cachedQueue.map((item) => item.url));
-      filtered.forEach((t) => homeTrackListEl.appendChild(createSongRow(t, queuedUrls)));
-      return filtered.length;
     }
 
     function sortTracksList(list) {
@@ -3009,13 +3112,30 @@
     function renderTracks() {
       const likedExisting = cachedTracks.filter((t) => likedUrls.has(t.url));
       likedCountEl.textContent = String(likedExisting.length);
+      if (libraryLikedStatEl) {
+        libraryLikedStatEl.textContent = `${likedExisting.length} liked`;
+      }
       const q = (librarySearchInput.value || "").trim().toLowerCase();
       let visible = libraryFilter === "liked" ? likedExisting : cachedTracks;
       if (q) {
         visible = visible.filter((t) => t.name.toLowerCase().includes(q));
       }
       visible = sortTracksList(visible);
-      libraryCountEl.textContent = `${visible.length} song${visible.length === 1 ? "" : "s"}`;
+
+      let totalBytes = 0;
+      if (typeof storageTotalBytes === "number" && storageTracks.length > 0 && storageTracks.length === cachedTracks.length) {
+        totalBytes = storageTotalBytes;
+      } else {
+        cachedTracks.forEach((t) => {
+          const b = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+          if (typeof b === "number" && isFinite(b)) totalBytes += b;
+        });
+      }
+      if (libraryStorageTotalEl) {
+        libraryStorageTotalEl.textContent = formatMB(totalBytes);
+      }
+      libraryCountEl.textContent = `${cachedTracks.length} song${cachedTracks.length === 1 ? "" : "s"} stored permanently`;
+
       trackListEl.innerHTML = "";
       if (!visible.length) {
         const li = document.createElement("li");
@@ -3024,12 +3144,12 @@
           ? "No songs match your search."
           : libraryFilter === "liked"
             ? "No liked songs yet. Tap ♡ on any song to save it here."
-            : "No songs yet. Upload, import, or scan phone music.";
+            : "No songs yet. Download songs from Home or scan phone music.";
         trackListEl.appendChild(li);
         return;
       }
       const queuedUrls = new Set(cachedQueue.map((item) => item.url));
-      visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls, { showMeta: true })));
+      visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls, { showMeta: true, showDelete: true })));
     }
 
     let storageTracks = [];
@@ -3046,97 +3166,22 @@
           if (typeof t.size_bytes === "number") trackSizeCache[t.url] = t.size_bytes;
           if (typeof t.duration_sec === "number") trackDurationCache[t.url] = t.duration_sec;
         });
-        renderStorage();
+        renderTracks();
         return;
       } catch (e) {
         storageTracks = [];
         storageTotalBytes = null;
         probeTrackSizes();
-        renderStorage();
+        renderTracks();
       }
     }
 
     function renderStorage() {
-      const list = storageTracks.length > 0 ? storageTracks : cachedTracks;
-      let totalBytes = 0;
-      if (typeof storageTotalBytes === "number" && storageTracks.length > 0) {
-        totalBytes = storageTotalBytes;
-      } else {
-        list.forEach((t) => {
-          const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
-          if (typeof bytes === "number" && isFinite(bytes)) totalBytes += bytes;
-        });
-      }
-      storageTotalTextEl.textContent = formatMB(totalBytes);
-      storageCountTextEl.textContent = `${list.length} song${list.length === 1 ? "" : "s"} stored permanently`;
-      storageListEl.innerHTML = "";
-      if (!list.length) {
-        const li = document.createElement("li");
-        li.className = "empty-msg";
-        li.textContent = "Storage is empty.";
-        storageListEl.appendChild(li);
-        return;
-      }
-      list.forEach((t) => {
-        const li = document.createElement("li");
-        li.className = "track-item";
-        const main = document.createElement("div");
-        main.className = "track-main";
-        const nameSpan = document.createElement("span");
-        nameSpan.className = "track-name";
-        nameSpan.textContent = t.name;
-        const sub = document.createElement("span");
-        sub.className = "track-sub";
-        const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
-        const dur = typeof t.duration_sec === "number"
-          ? t.duration_sec
-          : (typeof t.duration === "number" ? t.duration : trackDurationCache[t.url]);
-        sub.textContent = `${formatMB(bytes)} · ${dur ? formatTime(dur) : "--:--"}`;
-        main.appendChild(nameSpan);
-        main.appendChild(sub);
-        li.appendChild(main);
-
-        const actions = document.createElement("div");
-        actions.className = "track-actions";
-        if (t.source === "device") {
-          const tag = document.createElement("span");
-          tag.className = "platform-tag";
-          tag.textContent = "Phone";
-          tag.title = "Pre-downloaded file on Android device storage";
-          actions.appendChild(tag);
-        } else {
-          const deleteBtn = document.createElement("button");
-          deleteBtn.type = "button";
-          deleteBtn.className = "mini-btn danger";
-          deleteBtn.textContent = "Delete";
-          deleteBtn.onclick = async (e) => {
-            e.stopPropagation();
-            if (!confirm(`Delete "${t.name}" permanently from storage and queue?`)) return;
-            try {
-              const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
-              delete trackSizeCache[t.url];
-              delete trackDurationCache[t.url];
-              likedUrls.delete(t.url);
-              saveLiked();
-              showUploadStatus(`Deleted "${t.name}".`, false, 2500);
-              fetchStorage();
-            } catch (err) {
-              alert(err.message || "Delete failed.");
-            }
-          };
-          actions.appendChild(deleteBtn);
-        }
-        li.appendChild(actions);
-        storageListEl.appendChild(li);
-      });
+      renderTracks();
     }
 
     function renderAllTrackViews() {
-      renderHomeTracks();
       renderTracks();
-      renderStorage();
     }
 
     async function fetchTracks() {
@@ -3151,17 +3196,12 @@
     function showUploadStatus(text, isError = false, clearAfterMs = 4000) {
       if (uploadStatusTimer) { clearTimeout(uploadStatusTimer); uploadStatusTimer = null; }
       const color = isError ? "var(--amber)" : "var(--green)";
-      if (uploadStatusEl) {
-        uploadStatusEl.style.color = color;
-        uploadStatusEl.textContent = text;
-      }
       if (bsUploadStatusEl) {
         bsUploadStatusEl.style.color = color;
         bsUploadStatusEl.textContent = text;
       }
       if (clearAfterMs > 0) {
         uploadStatusTimer = setTimeout(() => {
-          if (uploadStatusEl) uploadStatusEl.textContent = "";
           if (bsUploadStatusEl) bsUploadStatusEl.textContent = "";
           uploadStatusTimer = null;
         }, clearAfterMs);

@@ -2,306 +2,212 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BeatSync — Connect to Host</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SyncWave</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <style>
     :root {
-      --bg: #0b0d12;
-      --panel: #141824;
-      --panel-border: #23293d;
-      --accent: #6c5ce7;
-      --accent-hover: #7f70f5;
-      --green: #00d2a0;
-      --amber: #feca57;
-      --text: #f1f3f9;
-      --muted: #8b95b0;
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --panel-border: #e5e7eb;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --green: #059669;
+      --amber: #d97706;
+      --text: #111827;
+      --muted: #6b7280;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
       display: flex;
       justify-content: center;
       align-items: center;
       padding: 20px;
     }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 18px;
-      padding: 24px;
+    .splash {
       display: flex;
       flex-direction: column;
-      gap: 14px;
-    }
-    h1 {
-      font-size: 1.35rem;
-      display: flex;
       align-items: center;
-      gap: 10px;
-    }
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 10px var(--green);
+      gap: 12px;
+      text-align: center;
     }
     .brand-logo {
-      width: 34px;
-      height: 34px;
+      width: 68px;
+      height: 68px;
       border-radius: 50%;
-      display: block;
       object-fit: cover;
-      flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(79, 70, 229, 0.18);
     }
-    p {
-      font-size: 0.88rem;
+    .splash h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 2.5px solid #e5e7eb;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status {
+      font-size: 0.84rem;
       color: var(--muted);
-      line-height: 1.45;
+      min-height: 18px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(17, 24, 39, 0.06);
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      text-align: center;
+    }
+    .card p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.4;
     }
     input {
       width: 100%;
-      background: #10131d;
+      background: #f3f4f6;
       border: 1px solid var(--panel-border);
       border-radius: 10px;
-      padding: 12px;
+      padding: 11px 12px;
       color: var(--text);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       outline: none;
     }
     input:focus { border-color: var(--accent); }
     button {
       width: 100%;
       background: var(--accent);
-      color: #fff;
+      color: #ffffff;
       border: none;
-      padding: 12px 16px;
+      padding: 11px 14px;
       border-radius: 10px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 600;
       cursor: pointer;
     }
     button:hover { background: var(--accent-hover); }
-    button.host-btn {
-      background: linear-gradient(135deg, #00d2a0, #00b894);
-      color: #06211a;
-      font-weight: 700;
-    }
-    button.host-btn:hover {
-      filter: brightness(1.06);
-    }
     button.secondary {
-      background: #1f2538;
+      background: #f3f4f6;
+      color: var(--text);
       border: 1px solid var(--panel-border);
-    }
-    .status {
-      font-size: 0.82rem;
-      color: var(--amber);
-      min-height: 18px;
-      text-align: center;
-    }
-    .saved-row {
-      display: flex;
-      gap: 8px;
-    }
-    .brand-footer {
-      display: flex;
-      justify-content: center;
-      margin-top: 6px;
-    }
-    .built-by-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 16px;
-      border-radius: 999px;
-      background: #10131d;
-      border: 1px solid var(--panel-border);
-      text-decoration: none;
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-    .built-by-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #6c5ce7;
-      flex-shrink: 0;
-    }
-    .built-by-name {
-      font-weight: 600;
-      background: linear-gradient(90deg, #7f70f5 0%, #00d2a0 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .built-by-icon {
-      width: 13px;
-      height: 13px;
-      color: #7f70f5;
-      flex-shrink: 0;
     }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1><img src="logo.png" alt="BeatSync logo" class="brand-logo" />SyncWave</h1>
-    <p>Host a synchronized room right on this phone (no PC or Termux needed), or join an existing host on the same Wi-Fi.</p>
+  <div id="splashView" class="splash">
+    <img src="logo.png" alt="SyncWave logo" class="brand-logo" />
+    <h1>SyncWave</h1>
+    <div class="spinner" aria-hidden="true"></div>
+    <div id="splashStatus" class="status">Opening your music...</div>
+  </div>
 
-    <button id="hostBtn" type="button" class="host-btn">Host Room on This Phone</button>
-    <button id="scanBtn" type="button">Scan Host QR Code</button>
-
+  <div id="fallbackView" class="card hidden">
+    <h2>Couldn't Start Local Engine</h2>
+    <p id="fallbackMsg">Tap retry to open SyncWave, or join an existing host room on your Wi-Fi.</p>
+    <button id="retryBtn" type="button">Retry Launching SyncWave</button>
+    <button id="scanBtn" type="button" class="secondary">Scan Host QR Code</button>
     <input id="hostInput" type="url" placeholder="http://192.168.1.45:8000" />
-    <div class="saved-row">
-      <button id="connectBtn" type="button" class="secondary">Connect</button>
-      <button id="reconnectBtn" type="button" class="secondary hidden">Last Host</button>
-    </div>
-
-    <div id="status" class="status"></div>
-
-    <div class="brand-footer">
-      <a
-        class="built-by-pill"
-        href="https://apcreationz.vercel.app"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Built by apcreationz"
-      >
-        <span class="built-by-dot" aria-hidden="true"></span>
-        <span>Built by</span>
-        <span class="built-by-name">apcreationz</span>
-        <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-          <polyline points="15 3 21 3 21 9" />
-          <line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
-      </a>
-    </div>
+    <button id="connectBtn" type="button" class="secondary">Connect to URL</button>
   </div>
 
   <script>
-    const PREF_KEY = "beatsync_last_host_url";
-    const hostInput = document.getElementById("hostInput");
-    const hostBtn = document.getElementById("hostBtn");
+    const splashView = document.getElementById("splashView");
+    const fallbackView = document.getElementById("fallbackView");
+    const splashStatus = document.getElementById("splashStatus");
+    const fallbackMsg = document.getElementById("fallbackMsg");
+    const retryBtn = document.getElementById("retryBtn");
     const scanBtn = document.getElementById("scanBtn");
+    const hostInput = document.getElementById("hostInput");
     const connectBtn = document.getElementById("connectBtn");
-    const reconnectBtn = document.getElementById("reconnectBtn");
-    const statusEl = document.getElementById("status");
 
-    let savedHost = "";
+    async function launchLocalApp() {
+      splashView.classList.remove("hidden");
+      fallbackView.classList.add("hidden");
+      splashStatus.textContent = "Opening your music...";
 
-    function setStatus(msg, color = "var(--amber)") {
-      statusEl.style.color = color;
-      statusEl.textContent = msg;
-    }
-
-    async function saveHost(url) {
-      try {
-        const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
-        if (prefs) {
-          await prefs.set({ key: PREF_KEY, value: url });
-        } else {
-          localStorage.setItem(PREF_KEY, url);
-        }
-      } catch (e) {}
-    }
-
-    async function loadHost() {
-      try {
-        const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
-        if (prefs) {
-          const res = await prefs.get({ key: PREF_KEY });
-          return res && res.value ? res.value : "";
-        }
-        return localStorage.getItem(PREF_KEY) || "";
-      } catch (e) {
-        return "";
-      }
-    }
-
-    async function connectToHost(rawUrl) {
-      const url = (rawUrl || "").trim().replace(/\/+$/, "");
-      if (!url || (!url.startsWith("http://") && !url.startsWith("https://"))) {
-        setStatus("Enter a valid URL starting with http:// or https://");
+      const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+      if (!hostPlugin || !hostPlugin.startServer) {
+        splashView.classList.add("hidden");
+        fallbackView.classList.remove("hidden");
+        fallbackMsg.textContent = "Open SyncWave inside the Android APK, or enter a host URL below.";
         return;
       }
-      setStatus("Connecting to host...", "var(--green)");
-      await saveHost(url);
+
+      try {
+        const res = await hostPlugin.startServer({ silent: true });
+        const localUrl = (res && res.localUrl)
+          ? res.localUrl
+          : `http://127.0.0.1:${res && res.port ? res.port : 8000}`;
+        window.location.replace(localUrl);
+      } catch (err) {
+        splashView.classList.add("hidden");
+        fallbackView.classList.remove("hidden");
+        fallbackMsg.textContent = "Local server failed: " + (err && err.message ? err.message : err);
+      }
+    }
+
+    function connectToUrl(raw) {
+      const url = (raw || "").trim().replace(/\/+$/, "");
+      if (!url || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+        fallbackMsg.textContent = "Enter a valid URL starting with http:// or https://";
+        return;
+      }
       window.location.href = url;
     }
 
-    hostBtn.addEventListener("click", async () => {
-      try {
-        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
-        if (!hostPlugin) {
-          setStatus("Embedded hosting is available inside the installed Android APK.");
-          return;
-        }
-        hostBtn.disabled = true;
-        if (hostPlugin.requestAudioPermission) {
-          setStatus("Requesting access to phone music...", "var(--green)");
-          try { await hostPlugin.requestAudioPermission(); } catch (permErr) {}
-        }
-        setStatus("Starting embedded BeatSync host server...", "var(--green)");
-        const res = await hostPlugin.startServer();
-        const url = res && res.url ? res.url : `http://127.0.0.1:${res && res.port ? res.port : 8000}`;
-        setStatus(`Hosting at ${url} — opening room...`, "var(--green)");
-        await saveHost(url);
-        window.location.href = url;
-      } catch (err) {
-        hostBtn.disabled = false;
-        setStatus("Failed to start host server: " + (err && err.message ? err.message : err));
-      }
+    retryBtn.addEventListener("click", launchLocalApp);
+    connectBtn.addEventListener("click", () => connectToUrl(hostInput.value));
+    hostInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") connectToUrl(hostInput.value);
     });
-
     scanBtn.addEventListener("click", async () => {
       try {
         const scanner = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
         if (!scanner) {
-          setStatus("QR scanner is available inside the installed Android APK.");
+          fallbackMsg.textContent = "QR scanner is available inside the Android APK.";
           return;
         }
         const perm = await scanner.requestPermissions();
         if (perm && perm.camera && perm.camera !== "granted" && perm.camera !== "limited") {
-          setStatus("Camera permission denied.");
+          fallbackMsg.textContent = "Camera permission denied.";
           return;
         }
         const result = await scanner.scan();
         const barcode = result && result.barcodes && result.barcodes[0];
         const value = barcode && (barcode.rawValue || barcode.displayValue);
-        if (value) {
-          hostInput.value = value;
-          await connectToHost(value);
-        } else {
-          setStatus("No QR code detected.");
-        }
+        if (value) connectToUrl(value);
       } catch (err) {
-        setStatus("Scan cancelled or failed: " + (err && err.message ? err.message : err));
+        fallbackMsg.textContent = "Scan cancelled or failed.";
       }
     });
 
-    connectBtn.addEventListener("click", () => connectToHost(hostInput.value));
-    reconnectBtn.addEventListener("click", () => connectToHost(savedHost));
-    hostInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") connectToHost(hostInput.value);
-    });
-
-    (async () => {
-      savedHost = await loadHost();
-      if (savedHost) {
-        hostInput.value = savedHost;
-        reconnectBtn.classList.remove("hidden");
-        setStatus(`Saved host: ${savedHost}`, "var(--muted)");
-      }
-    })();
+    launchLocalApp();
   </script>
 </body>
 </html>
-
