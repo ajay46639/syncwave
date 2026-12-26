@@ -213,6 +213,8 @@ class RoomState:
                     "best_rtt_ms": c.get("best_rtt_ms"),
                     "clock_offset_ms": c.get("clock_offset_ms"),
                     "latency_offset_ms": c.get("latency_offset_ms", 0),
+                    "volume": c.get("volume", 100),
+                    "muted": bool(c.get("muted", False)),
                     "ready": bool(self.track_url and c.get("ready_for") == self.track_url),
                 }
             )
@@ -574,6 +576,8 @@ async def websocket_endpoint(ws: WebSocket):
         "best_rtt_ms": None,
         "clock_offset_ms": None,
         "latency_offset_ms": 0,
+        "volume": 100,
+        "muted": False,
     }
     await ws.send_text(
         json.dumps(
@@ -631,6 +635,28 @@ async def websocket_endpoint(ws: WebSocket):
                     if isinstance(latency, (int, float)):
                         client["latency_offset_ms"] = max(-100, min(100, int(round(latency))))
                     await broadcast(state.to_sync_summary_payload())
+
+            elif msg_type == "set_device_volume":
+                target_id = msg.get("target_device_id")
+                volume = msg.get("volume")
+                muted = msg.get("muted")
+                if target_id is not None:
+                    try:
+                        tid = int(target_id)
+                    except (TypeError, ValueError):
+                        tid = None
+                    if tid is not None:
+                        updated = False
+                        for c in state.clients.values():
+                            if c["id"] == tid:
+                                if isinstance(volume, (int, float)):
+                                    c["volume"] = max(0, min(100, int(round(volume))))
+                                if isinstance(muted, bool):
+                                    c["muted"] = muted
+                                updated = True
+                                break
+                        if updated:
+                            await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "select_track":
                 url = msg.get("url")

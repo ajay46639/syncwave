@@ -610,6 +610,43 @@
       color: var(--muted);
       line-height: 1.4;
     }
+    .device-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .device-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      font-size: 0.84rem;
+    }
+    .device-label {
+      min-width: 108px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .device-vol-slider {
+      flex: 1;
+      min-width: 70px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .device-vol-pct {
+      min-width: 34px;
+      text-align: right;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
     .hidden { display: none !important; }
     @media (max-width: 480px) {
       body { padding: 12px 10px 32px; }
@@ -674,6 +711,7 @@
       <div class="controls">
         <button id="playBtn">Play</button>
         <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="localStopBtn" class="secondary" title="Stop audio on this device only">Stop Local</button>
         <button id="nextBtn" class="secondary" disabled title="Switch to the next queued song">Next ⏭</button>
         <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
       </div>
@@ -702,6 +740,14 @@
           <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
         </div>
       </details>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>Devices &amp; Volume</h3>
+        <span id="devicesHeaderCount" class="queue-count">1 online</span>
+      </div>
+      <ul id="deviceList" class="device-list"></ul>
     </div>
 
     <div class="card">
@@ -778,8 +824,11 @@
     const durationTimeEl = document.getElementById("durationTime");
     const playBtn = document.getElementById("playBtn");
     const pauseBtn = document.getElementById("pauseBtn");
+    const localStopBtn = document.getElementById("localStopBtn");
     const nextBtn = document.getElementById("nextBtn");
     const syncNowBtn = document.getElementById("syncNowBtn");
+    const deviceListEl = document.getElementById("deviceList");
+    const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
     const latencySlider = document.getElementById("latencySlider");
     const latencyValueEl = document.getElementById("latencyValue");
     const latencyResetBtn = document.getElementById("latencyResetBtn");
@@ -967,7 +1016,11 @@
 
     let ws = null;
     let audioCtx = null;
+    let gainNode = null;
     let audioUnlocked = false;
+    let localStopped = false;
+    let myVolume = 100;
+    let myMuted = false;
     let clockOffsetMs = 0;
     let bestRttMs = Infinity;
     let roomState = null;
@@ -1056,7 +1109,141 @@
       if (!audioCtx && AudioCtx) {
         audioCtx = new AudioCtx();
       }
+      if (audioCtx && !gainNode) {
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = myMuted ? 0 : myVolume / 100;
+        gainNode.connect(audioCtx.destination);
+      }
       return audioCtx;
+    }
+
+    function applyLocalGain() {
+      if (!gainNode || !audioCtx) return;
+      const targetGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
+      try {
+        gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.015);
+      } catch (e) {
+        gainNode.gain.value = targetGain;
+      }
+    }
+
+    function updateLocalStopButton() {
+      localStopBtn.textContent = localStopped ? "Resume Local" : "Stop Local";
+      localStopBtn.title = localStopped
+        ? "Rejoin synchronized playback on this device"
+        : "Stop audio on this device only";
+    }
+
+    let activeVolSliderId = null;
+
+    function renderDevicesList(forceRebuild = false) {
+      devicesHeaderCountEl.textContent = `${syncedDevices.length || 1} online`;
+      if (!forceRebuild && activeVolSliderId !== null) {
+        // Update percentages and mute icons in place while a user drags a slider
+        syncedDevices.forEach((d) => {
+          const row = deviceListEl.querySelector(`[data-device-id="${d.id}"]`);
+          if (!row) return;
+          const pct = row.querySelector(".device-vol-pct");
+          const muteBtn = row.querySelector(".device-mute-btn");
+          const slider = row.querySelector(".device-vol-slider");
+          const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
+          const muted = Boolean(d.muted);
+          if (pct) pct.textContent = muted ? "Mute" : `${vol}%`;
+          if (muteBtn) muteBtn.textContent = muted ? "🔇" : "🔊";
+          if (slider && activeVolSliderId !== d.id) slider.value = String(vol);
+        });
+        return;
+      }
+      deviceListEl.innerHTML = "";
+      if (!syncedDevices.length) {
+        const li = document.createElement("li");
+        li.className = "device-row";
+        li.style.color = "var(--muted)";
+        li.textContent = "Connecting devices...";
+        deviceListEl.appendChild(li);
+        return;
+      }
+      syncedDevices.forEach((d) => {
+        const isSelf = d.id === myClientId;
+        const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
+        const muted = Boolean(d.muted);
+
+        const li = document.createElement("li");
+        li.className = "device-row";
+        li.dataset.deviceId = String(d.id);
+
+        const label = document.createElement("span");
+        label.className = "device-label";
+        label.textContent = isSelf ? `${d.label} (You)` : d.label;
+        li.appendChild(label);
+
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = "0";
+        slider.max = "100";
+        slider.step = "1";
+        slider.value = String(vol);
+        slider.className = "device-vol-slider";
+        slider.setAttribute("aria-label", `${d.label} volume`);
+
+        const pct = document.createElement("span");
+        pct.className = "device-vol-pct";
+        pct.textContent = muted ? "Mute" : `${vol}%`;
+
+        slider.addEventListener("pointerdown", () => { activeVolSliderId = d.id; });
+        const endVolDrag = () => {
+          if (activeVolSliderId === d.id) {
+            activeVolSliderId = null;
+            renderDevicesList(true);
+          }
+        };
+        slider.addEventListener("change", endVolDrag);
+        slider.addEventListener("pointerup", endVolDrag);
+        slider.addEventListener("blur", endVolDrag);
+
+        slider.addEventListener("input", () => {
+          const nextVol = parseInt(slider.value, 10) || 0;
+          pct.textContent = muted ? "Mute" : `${nextVol}%`;
+          if (isSelf) {
+            myVolume = nextVol;
+            applyLocalGain();
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "set_device_volume",
+              target_device_id: d.id,
+              volume: nextVol,
+              muted,
+            }));
+          }
+        });
+        li.appendChild(slider);
+        li.appendChild(pct);
+
+        const muteBtn = document.createElement("button");
+        muteBtn.type = "button";
+        muteBtn.className = "mini-btn device-mute-btn";
+        muteBtn.textContent = muted ? "🔇" : "🔊";
+        muteBtn.title = muted ? `Unmute ${d.label}` : `Mute ${d.label}`;
+        muteBtn.addEventListener("click", () => {
+          const nextMuted = !muted;
+          if (isSelf) {
+            myMuted = nextMuted;
+            applyLocalGain();
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "set_device_volume",
+              target_device_id: d.id,
+              volume: parseInt(slider.value, 10) || 0,
+              muted: nextMuted,
+            }));
+          }
+        });
+        li.appendChild(muteBtn);
+
+        deviceListEl.appendChild(li);
+      });
     }
 
     async function unlockAudio() {
@@ -1251,8 +1438,16 @@
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;
+          renderDevicesList();
         } else if (msg.type === "sync_summary") {
           syncedDevices = Array.isArray(msg.devices) ? msg.devices : [];
+          const self = syncedDevices.find((d) => d.id === myClientId);
+          if (self) {
+            if (typeof self.volume === "number") myVolume = self.volume;
+            if (typeof self.muted === "boolean") myMuted = self.muted;
+            applyLocalGain();
+          }
+          renderDevicesList();
         } else if (msg.type === "pong") {
           const recvMs = nowMs();
           const sendMs = msg.client_send_ms;
@@ -1350,6 +1545,12 @@
         return;
       }
 
+      if (localStopped) {
+        stopCurrentSource();
+        syncStatusEl.textContent = "Stopped on this device";
+        return;
+      }
+
       const ctx = ensureAudioContext();
       if (!ctx) return;
       if (ctx.state === "suspended") {
@@ -1383,7 +1584,9 @@
 
       const src = ctx.createBufferSource();
       src.buffer = activeBuffer;
-      src.connect(ctx.destination);
+      ensureAudioContext();
+      applyLocalGain();
+      src.connect(gainNode || ctx.destination);
       src.start(startCtxTime, offsetSeconds);
 
       sourceNode = src;
@@ -1437,6 +1640,14 @@
       if (!audioUnlocked) {
         await unlockAudio();
       }
+      if (localStopped) {
+        localStopped = false;
+        updateLocalStopButton();
+        if (roomState && roomState.is_playing) {
+          applyRoomState(roomState);
+          return;
+        }
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         let pos = getCurrentPlaybackPositionSec();
         if (activeBuffer && pos >= activeBuffer.duration - 0.1) {
@@ -1449,6 +1660,20 @@
     pauseBtn.addEventListener("click", () => {
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "pause", position_sec: getCurrentPlaybackPositionSec() }));
+      }
+    });
+
+    localStopBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      localStopped = !localStopped;
+      updateLocalStopButton();
+      if (localStopped) {
+        stopCurrentSource();
+        syncStatusEl.textContent = "Stopped on this device";
+      } else if (roomState) {
+        applyRoomState(roomState);
       }
     });
 
@@ -1831,6 +2056,7 @@
       fileInput.value = "";
     });
 
+    renderDevicesList();
     renderQueue();
     fetchTracks();
     connectWS();
