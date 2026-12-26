@@ -184,6 +184,30 @@ public class BeatSyncServer extends NanoWSD {
         }
     }
 
+    private static final String YT_DLP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    private static String extractReadableYtDlpError(String err, String out, String fallback) {
+        String combined = ((err != null ? err : "") + "\n" + (out != null ? out : "")).trim();
+        if (combined.isEmpty()) {
+            return fallback;
+        }
+        String[] lines = combined.split("\\r?\\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].trim();
+            if (line.startsWith("ERROR:") || line.contains("HTTP Error") || line.contains("403") || line.contains("Forbidden")) {
+                return line.replaceFirst("^ERROR:\\s*", "");
+            }
+        }
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].trim();
+            if (!line.isEmpty()) {
+                return line;
+            }
+        }
+        return fallback;
+    }
+
     public static File downloadAudioWithYtDlp(Context ctx, File targetDir, String url) throws Exception {
         if (!targetDir.exists()) {
             //noinspection ResultOfMethodCallIgnored
@@ -192,7 +216,12 @@ public class BeatSyncServer extends NanoWSD {
         ensureYtDlpInitialized(ctx);
 
         YoutubeDLRequest request = new YoutubeDLRequest(url);
-        request.addOption("-f", "bestaudio/best");
+        request.addOption("--no-check-certificates");
+        request.addOption("--extractor-args", "youtube:player_client=android,ios,web");
+        request.addOption("--user-agent", YT_DLP_USER_AGENT);
+        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best");
+        request.addOption("--geo-bypass");
+        request.addOption("--retries", "3");
         request.addOption("-x");
         request.addOption("--audio-format", "mp3");
         request.addOption("--audio-quality", "192K");
@@ -203,8 +232,27 @@ public class BeatSyncServer extends NanoWSD {
         request.addOption("--print", "after_move:filepath");
 
         long startedAt = System.currentTimeMillis() - 1000L;
-        YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
+        YoutubeDLResponse response;
+        try {
+            response = YoutubeDL.getInstance().execute(request);
+        } catch (Exception e) {
+            Log.e(TAG, "yt-dlp download threw exception for URL: " + url + " | detail=" + e.getMessage(), e);
+            String msg = extractReadableYtDlpError(e.getMessage(), null, "Download failed. Please try again.");
+            throw new IOException(msg, e);
+        }
+
         String out = response.getOut();
+        String err = response.getErr();
+        if (response.getExitCode() != 0) {
+            Log.e(TAG, "yt-dlp download failed (exit " + response.getExitCode() + ") for URL: " + url
+                    + "\nSTDOUT: " + out + "\nSTDERR: " + err);
+            throw new IOException(extractReadableYtDlpError(
+                    err,
+                    out,
+                    "yt-dlp download failed (exit code " + response.getExitCode() + ")."
+            ));
+        }
+
         if (out != null && !out.trim().isEmpty()) {
             String[] lines = out.trim().split("\\r?\\n");
             for (int i = lines.length - 1; i >= 0; i--) {
@@ -232,20 +280,42 @@ public class BeatSyncServer extends NanoWSD {
         if (newest != null) {
             return newest;
         }
-        throw new IOException("Downloaded file could not be located in " + targetDir.getName());
+        Log.e(TAG, "yt-dlp finished without locating file for URL: " + url + "\nSTDOUT: " + out + "\nSTDERR: " + err);
+        throw new IOException(extractReadableYtDlpError(err, out, "Downloaded file could not be located in " + targetDir.getName()));
     }
 
     public static JSONArray searchWithYtDlp(Context ctx, String query) throws Exception {
         ensureYtDlpInitialized(ctx);
         YoutubeDLRequest request = new YoutubeDLRequest("ytsearch5:" + query);
+        request.addOption("--no-check-certificates");
+        request.addOption("--extractor-args", "youtube:player_client=android,ios,web");
+        request.addOption("--user-agent", YT_DLP_USER_AGENT);
+        request.addOption("--geo-bypass");
+        request.addOption("--retries", "3");
         request.addOption("--flat-playlist");
         request.addOption("--dump-json");
         request.addOption("--no-warnings");
         request.addOption("--skip-download");
 
-        YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
-        JSONArray results = new JSONArray();
+        YoutubeDLResponse response;
+        try {
+            response = YoutubeDL.getInstance().execute(request);
+        } catch (Exception e) {
+            Log.e(TAG, "yt-dlp search threw exception for query: " + query + " | detail=" + e.getMessage(), e);
+            throw new IOException(extractReadableYtDlpError(e.getMessage(), null, "Online search failed."), e);
+        }
         String out = response.getOut();
+        String err = response.getErr();
+        if (response.getExitCode() != 0) {
+            Log.e(TAG, "yt-dlp search failed (exit " + response.getExitCode() + ") for query: " + query
+                    + "\nSTDOUT: " + out + "\nSTDERR: " + err);
+            throw new IOException(extractReadableYtDlpError(
+                    err,
+                    out,
+                    "Search failed (exit code " + response.getExitCode() + ")."
+            ));
+        }
+        JSONArray results = new JSONArray();
         if (out == null || out.trim().isEmpty()) {
             return results;
         }

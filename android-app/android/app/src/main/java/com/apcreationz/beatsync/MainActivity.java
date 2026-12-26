@@ -35,6 +35,16 @@ public class MainActivity extends BridgeActivity {
                 Log.i(TAG, "youtubedl-android and FFmpeg initialized successfully.");
             } catch (Exception e) {
                 Log.e(TAG, "Failed to initialize youtubedl-android / FFmpeg", e);
+                return;
+            }
+            try {
+                YoutubeDL.UpdateStatus status = YoutubeDL.getInstance().updateYoutubeDL(
+                        getApplicationContext(),
+                        YoutubeDL.UpdateChannel._STABLE
+                );
+                Log.i(TAG, "yt-dlp update check finished: " + status);
+            } catch (Exception e) {
+                Log.w(TAG, "yt-dlp auto-update skipped (offline or unavailable): " + e.getMessage());
             }
         });
 
