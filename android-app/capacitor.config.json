@@ -1,0 +1,12 @@
+{
+  "appId": "com.apcreationz.beatsync",
+  "appName": "BeatSync",
+  "webDir": "www",
+  "server": {
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
+
