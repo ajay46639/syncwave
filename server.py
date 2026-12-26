@@ -251,7 +251,16 @@ def list_tracks() -> List[dict]:
     tracks = []
     for f in sorted(MUSIC_DIR.iterdir()):
         if f.is_file() and f.suffix.lower() in allowed:
-            tracks.append({"name": f.name, "url": f"/music/{f.name}"})
+            st = f.stat()
+            tracks.append(
+                {
+                    "name": f.name,
+                    "url": f"/music/{f.name}",
+                    "size_bytes": st.st_size,
+                    "modified_ms": int(st.st_mtime * 1000),
+                    "source": "host",
+                }
+            )
     return tracks
 
 

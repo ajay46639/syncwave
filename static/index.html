@@ -276,6 +276,24 @@
       outline: none;
     }
     .text-input:focus { border-color: var(--accent); }
+    .library-tools {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .sort-select {
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+    .sort-select:focus { border-color: var(--accent); }
     .chip-row {
       display: flex;
       gap: 7px;
@@ -1062,12 +1080,30 @@
       </footer>
     </section>
 
-    <!-- TAB 2: LIBRARY (All Songs & Liked Songs) -->
+    <!-- TAB 2: LIBRARY (All Songs, Liked Songs, Search & Sort) -->
     <section id="tab-library" class="tab-panel" role="tabpanel">
       <div class="card">
         <div class="section-header">
           <h2>Library</h2>
-          <span id="libraryCount" class="queue-count">0 songs</span>
+          <div class="header-actions">
+            <button id="scanPhoneMusicBtn" type="button" class="mini-btn hidden">Scan Phone Music</button>
+            <span id="libraryCount" class="queue-count">0 songs</span>
+          </div>
+        </div>
+        <div class="library-tools">
+          <input
+            id="librarySearchInput"
+            class="text-input"
+            type="text"
+            placeholder="Search library songs..."
+          />
+          <select id="librarySortSelect" class="sort-select" aria-label="Sort library songs">
+            <option value="name">Name (A–Z)</option>
+            <option value="date_desc">Date (Newest)</option>
+            <option value="date_asc">Date (Oldest)</option>
+            <option value="size_desc">Size (Largest)</option>
+            <option value="size_asc">Size (Smallest)</option>
+          </select>
         </div>
         <div class="chip-row">
           <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
@@ -1250,6 +1286,7 @@
     const THEME_KEY = "syncwave_theme";
     const LIKED_KEY = "syncwave_liked_tracks";
     const DURATION_CACHE_KEY = "syncwave_duration_cache";
+    const LIBRARY_SORT_KEY = "syncwave_library_sort";
     const themeToggleBtn = document.getElementById("themeToggleBtn");
 
     function applyTheme(theme) {
@@ -1389,8 +1426,47 @@
     const trackListEl = document.getElementById("trackList");
     const libraryCountEl = document.getElementById("libraryCount");
     const likedCountEl = document.getElementById("likedCount");
+    const librarySearchInput = document.getElementById("librarySearchInput");
+    const librarySortSelect = document.getElementById("librarySortSelect");
+    const scanPhoneMusicBtn = document.getElementById("scanPhoneMusicBtn");
     const filterAllBtn = document.getElementById("filterAllBtn");
     const filterLikedBtn = document.getElementById("filterLikedBtn");
+
+    let librarySort = "name";
+    try {
+      librarySort = localStorage.getItem(LIBRARY_SORT_KEY) || "name";
+    } catch (e) {}
+    librarySortSelect.value = librarySort;
+
+    librarySearchInput.addEventListener("input", () => renderTracks());
+    librarySortSelect.addEventListener("change", () => {
+      librarySort = librarySortSelect.value || "name";
+      try { localStorage.setItem(LIBRARY_SORT_KEY, librarySort); } catch (e) {}
+      renderTracks();
+    });
+
+    if (IS_NATIVE_APP) {
+      scanPhoneMusicBtn.classList.remove("hidden");
+      scanPhoneMusicBtn.addEventListener("click", async () => {
+        try {
+          const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+          if (hostPlugin && hostPlugin.requestAudioPermission) {
+            scanPhoneMusicBtn.disabled = true;
+            scanPhoneMusicBtn.textContent = "Scanning...";
+            await hostPlugin.requestAudioPermission();
+            await fetchTracks();
+            scanPhoneMusicBtn.textContent = "Synced!";
+            setTimeout(() => {
+              scanPhoneMusicBtn.disabled = false;
+              scanPhoneMusicBtn.textContent = "Scan Phone Music";
+            }, 1400);
+          }
+        } catch (e) {
+          scanPhoneMusicBtn.disabled = false;
+          scanPhoneMusicBtn.textContent = "Scan Phone Music";
+        }
+      });
+    }
     const storageListEl = document.getElementById("storageList");
     const storageTotalTextEl = document.getElementById("storageTotalText");
     const storageCountTextEl = document.getElementById("storageCountText");
@@ -2575,6 +2651,15 @@
       });
     }
 
+    function formatShortDate(ms) {
+      if (typeof ms !== "number" || !isFinite(ms) || ms <= 0) return "";
+      try {
+        return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      } catch (e) {
+        return "";
+      }
+    }
+
     // Shared Track Row Builder (Home & Library)
     function createSongRow(t, queuedUrls, opts = {}) {
       const li = document.createElement("li");
@@ -2589,6 +2674,21 @@
       nameSpan.className = "track-name";
       nameSpan.textContent = t.name;
       main.appendChild(nameSpan);
+
+      if (opts.showMeta) {
+        const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+        const dateStr = formatShortDate(t.modified_ms);
+        const parts = [];
+        if (typeof bytes === "number" && isFinite(bytes)) parts.push(formatMB(bytes));
+        if (dateStr) parts.push(dateStr);
+        if (t.source === "device") parts.push("Phone");
+        if (parts.length > 0) {
+          const sub = document.createElement("span");
+          sub.className = "track-sub";
+          sub.textContent = parts.join(" · ");
+          main.appendChild(sub);
+        }
+      }
       li.appendChild(main);
 
       const actions = document.createElement("div");
@@ -2664,23 +2764,49 @@
       filtered.forEach((t) => homeTrackListEl.appendChild(createSongRow(t, queuedUrls)));
     }
 
+    function sortTracksList(list) {
+      const arr = [...list];
+      const getBytes = (t) => (typeof t.size_bytes === "number" ? t.size_bytes : (trackSizeCache[t.url] || 0));
+      const getDate = (t) => (typeof t.modified_ms === "number" ? t.modified_ms : 0);
+      switch (librarySort) {
+        case "date_desc":
+          return arr.sort((a, b) => getDate(b) - getDate(a) || a.name.localeCompare(b.name));
+        case "date_asc":
+          return arr.sort((a, b) => getDate(a) - getDate(b) || a.name.localeCompare(b.name));
+        case "size_desc":
+          return arr.sort((a, b) => getBytes(b) - getBytes(a) || a.name.localeCompare(b.name));
+        case "size_asc":
+          return arr.sort((a, b) => getBytes(a) - getBytes(b) || a.name.localeCompare(b.name));
+        case "name":
+        default:
+          return arr.sort((a, b) => a.name.localeCompare(b.name));
+      }
+    }
+
     function renderTracks() {
       const likedExisting = cachedTracks.filter((t) => likedUrls.has(t.url));
       likedCountEl.textContent = String(likedExisting.length);
-      const visible = libraryFilter === "liked" ? likedExisting : cachedTracks;
+      const q = (librarySearchInput.value || "").trim().toLowerCase();
+      let visible = libraryFilter === "liked" ? likedExisting : cachedTracks;
+      if (q) {
+        visible = visible.filter((t) => t.name.toLowerCase().includes(q));
+      }
+      visible = sortTracksList(visible);
       libraryCountEl.textContent = `${visible.length} song${visible.length === 1 ? "" : "s"}`;
       trackListEl.innerHTML = "";
       if (!visible.length) {
         const li = document.createElement("li");
         li.className = "empty-msg";
-        li.textContent = libraryFilter === "liked"
-          ? "No liked songs yet. Tap ♡ on any song to save it here."
-          : "No songs yet. Upload or import audio from Home.";
+        li.textContent = q
+          ? "No songs match your search."
+          : libraryFilter === "liked"
+            ? "No liked songs yet. Tap ♡ on any song to save it here."
+            : "No songs yet. Upload, import, or scan phone music.";
         trackListEl.appendChild(li);
         return;
       }
       const queuedUrls = new Set(cachedQueue.map((item) => item.url));
-      visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls)));
+      visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls, { showMeta: true })));
     }
 
     function renderStorage() {
@@ -2719,26 +2845,34 @@
 
         const actions = document.createElement("div");
         actions.className = "track-actions";
-        const deleteBtn = document.createElement("button");
-        deleteBtn.type = "button";
-        deleteBtn.className = "mini-btn danger";
-        deleteBtn.textContent = "Delete";
-        deleteBtn.onclick = async (e) => {
-          e.stopPropagation();
-          if (!confirm(`Delete "${t.name}" from the host storage and queue?`)) return;
-          try {
-            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
-            delete trackSizeCache[t.url];
-            likedUrls.delete(t.url);
-            saveLiked();
-            showUploadStatus(`Deleted "${t.name}".`, false, 2500);
-          } catch (err) {
-            alert(err.message || "Delete failed.");
-          }
-        };
-        actions.appendChild(deleteBtn);
+        if (t.source === "device") {
+          const tag = document.createElement("span");
+          tag.className = "platform-tag";
+          tag.textContent = "Phone";
+          tag.title = "Pre-downloaded file on Android device storage";
+          actions.appendChild(tag);
+        } else {
+          const deleteBtn = document.createElement("button");
+          deleteBtn.type = "button";
+          deleteBtn.className = "mini-btn danger";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (!confirm(`Delete "${t.name}" from the host storage and queue?`)) return;
+            try {
+              const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+              delete trackSizeCache[t.url];
+              likedUrls.delete(t.url);
+              saveLiked();
+              showUploadStatus(`Deleted "${t.name}".`, false, 2500);
+            } catch (err) {
+              alert(err.message || "Delete failed.");
+            }
+          };
+          actions.appendChild(deleteBtn);
+        }
         li.appendChild(actions);
         storageListEl.appendChild(li);
       });
