@@ -201,3 +201,11 @@ Output APK: `android-app/android/app/build/outputs/apk/debug/app-debug.apk`
   - Some routers, hotspots, or Termux environments block multicast UDP. The server continues working normally; connect via QR code or LAN URL.
 - **One device sounds slightly echoed:**
   - Tap **⟳ Sync Now** first, then adjust that device's **Latency Offset** slider (`−` if behind, `+` if ahead).
+
+---
+
+<p align="center">
+  <a href="https://apcreationz.vercel.app" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Built%20by-apcreationz%20%E2%86%97-5b5bf7?style=flat-square&logoColor=white&labelColor=f6f7fb" alt="Built by apcreationz" />
+  </a>
+</p>

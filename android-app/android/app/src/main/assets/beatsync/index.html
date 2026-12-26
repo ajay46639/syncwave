@@ -710,6 +710,49 @@
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
+    .brand-footer {
+      display: flex;
+      justify-content: center;
+      padding: 6px 0 4px;
+    }
+    .built-by-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--shadow);
+      text-decoration: none;
+      font-size: 0.9rem;
+      color: var(--muted);
+      transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .built-by-pill:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .built-by-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6366f1;
+      flex-shrink: 0;
+    }
+    .built-by-name {
+      font-weight: 600;
+      background: linear-gradient(90deg, #5b5bf7 0%, #059669 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .built-by-icon {
+      width: 14px;
+      height: 14px;
+      color: #5b5bf7;
+      flex-shrink: 0;
+    }
     .hidden { display: none !important; }
     @media (max-width: 480px) {
       body { padding: 12px 10px 32px; }
@@ -861,6 +904,25 @@
       <div id="uploadStatus" class="upload-status"></div>
       <ul id="trackList" class="track-list"></ul>
     </div>
+
+    <footer class="brand-footer">
+      <a
+        class="built-by-pill"
+        href="https://apcreationz.vercel.app"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Built by apcreationz"
+      >
+        <span class="built-by-dot" aria-hidden="true"></span>
+        <span>Built by</span>
+        <span class="built-by-name">apcreationz</span>
+        <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </a>
+    </footer>
   </div>
 
   <script>
