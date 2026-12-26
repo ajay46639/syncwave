@@ -149,6 +149,33 @@
     .controls button {
       min-width: 105px;
     }
+    .latency-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--panel-border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .latency-wrap label {
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .latency-wrap span {
+      min-width: 48px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .latency-hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 4px;
+      text-align: right;
+    }
     .section-header {
       display: flex;
       justify-content: space-between;
@@ -216,6 +243,7 @@
       </div>
       <div class="stats">
         <div id="clientCount">1 device connected</div>
+        <div id="readyCount">0/1 devices ready</div>
         <div id="syncMetrics">Clock offset: calibrating...</div>
       </div>
     </header>
@@ -240,6 +268,13 @@
         <button id="pauseBtn" class="secondary">Pause</button>
         <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
       </div>
+
+      <div class="latency-wrap">
+        <label for="latencySlider">Latency Offset</label>
+        <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
+        <span id="latencyValue">0ms</span>
+      </div>
+      <div class="latency-hint">Local fine-tune: negative plays earlier (e.g. Bluetooth), positive delays.</div>
     </div>
 
     <div class="card">
@@ -252,12 +287,10 @@
     </div>
   </div>
 
-  <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
-
   <script>
-    const audio = document.getElementById("audio");
     const connDot = document.getElementById("connDot");
     const clientCountEl = document.getElementById("clientCount");
+    const readyCountEl = document.getElementById("readyCount");
     const syncMetricsEl = document.getElementById("syncMetrics");
     const unlockBanner = document.getElementById("unlockBanner");
     const joinBtn = document.getElementById("joinBtn");
@@ -269,16 +302,46 @@
     const playBtn = document.getElementById("playBtn");
     const pauseBtn = document.getElementById("pauseBtn");
     const syncNowBtn = document.getElementById("syncNowBtn");
+    const latencySlider = document.getElementById("latencySlider");
+    const latencyValueEl = document.getElementById("latencyValue");
     const trackListEl = document.getElementById("trackList");
     const fileInput = document.getElementById("fileInput");
 
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
     let ws = null;
+    let audioCtx = null;
     let audioUnlocked = false;
     let clockOffsetMs = 0;
     let bestRttMs = Infinity;
     let roomState = null;
-    let scheduledTimer = null;
     let isSeeking = false;
+    let latencyOffsetMs = 0;
+
+    // Preloaded Web Audio state
+    let activeBuffer = null;
+    let activeBufferUrl = null;
+    let pendingRawBuffer = null;
+    let pendingRawUrl = null;
+    let loadingUrl = null;
+    let reportedReadyUrl = null;
+    let cachedTracks = [];
+
+    // Active AudioBufferSourceNode scheduling state (hardware audio clock)
+    let sourceNode = null;
+    let scheduledStartCtxTime = null;
+    let scheduledStartOffsetSec = 0;
+    let isSourcePlaying = false;
+    let awaitingRecalibrateApply = false;
+
+    try {
+      const savedLatency = parseInt(localStorage.getItem("beatsync_latency_ms") || "0", 10);
+      if (isFinite(savedLatency)) {
+        latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
+      }
+    } catch (e) {}
+    latencySlider.value = String(latencyOffsetMs);
+    latencyValueEl.textContent = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
 
     function nowMs() {
       return performance.timeOrigin + performance.now();
@@ -295,22 +358,182 @@
       return `${m}:${s < 10 ? "0" : ""}${s}`;
     }
 
+    function ensureAudioContext() {
+      if (!audioCtx && AudioCtx) {
+        audioCtx = new AudioCtx();
+      }
+      return audioCtx;
+    }
+
+    async function unlockAudio() {
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
+      // Play a silent 1-sample buffer to unlock mobile browsers
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (e) {}
+      audioUnlocked = true;
+      unlockBanner.classList.add("hidden");
+
+      // If a track finished downloading before AudioContext was ready, decode it now
+      if (pendingRawBuffer && pendingRawUrl && roomState && roomState.track_url === pendingRawUrl) {
+        await decodePendingBuffer(pendingRawUrl, pendingRawBuffer);
+      }
+    }
+
+    function stopCurrentSource() {
+      if (sourceNode) {
+        const prev = sourceNode;
+        sourceNode = null;
+        prev.onended = null;
+        try {
+          prev.stop();
+        } catch (e) {}
+        try {
+          prev.disconnect();
+        } catch (e) {}
+      }
+      scheduledStartCtxTime = null;
+      isSourcePlaying = false;
+    }
+
+    function getCurrentPlaybackPositionSec() {
+      if (!activeBuffer) return roomState ? roomState.anchor_position_sec : 0;
+      if (isSourcePlaying && scheduledStartCtxTime !== null && audioCtx) {
+        if (audioCtx.currentTime < scheduledStartCtxTime) {
+          return scheduledStartOffsetSec;
+        }
+        return Math.min(
+          activeBuffer.duration,
+          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
+        );
+      }
+      return roomState ? roomState.anchor_position_sec : 0;
+    }
+
+    function sendClientReady(trackUrl, ready) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "client_ready", track_url: trackUrl, ready }));
+        reportedReadyUrl = ready ? trackUrl : null;
+      }
+    }
+
+    function updateRoomCounts(msg) {
+      const total = msg.total_count !== undefined ? msg.total_count : msg.client_count;
+      if (total !== undefined) {
+        clientCountEl.textContent = `${total} device${total === 1 ? "" : "s"} connected`;
+      }
+      if (msg.ready_count !== undefined && total !== undefined) {
+        readyCountEl.textContent = `${msg.ready_count}/${total} devices ready`;
+      }
+    }
+
+    function sendPing() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping", client_send_ms: nowMs() }));
+      }
+    }
+
     function burstCalibrateClock() {
       bestRttMs = Infinity;
-      for (let i = 0; i < 6; i++) {
-        setTimeout(sendPing, i * 45);
+      for (let i = 0; i < 10; i++) {
+        setTimeout(sendPing, i * 35);
+      }
+    }
+
+    async function decodePendingBuffer(url, arrayBuf) {
+      const ctx = ensureAudioContext();
+      if (!ctx) return false;
+      try {
+        syncStatusEl.textContent = "Decoding track into memory...";
+        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+        if (roomState && roomState.track_url !== url) return false;
+
+        activeBuffer = decoded;
+        activeBufferUrl = url;
+        pendingRawBuffer = null;
+        pendingRawUrl = null;
+        loadingUrl = null;
+
+        seekBar.max = decoded.duration;
+        durationTimeEl.textContent = formatTime(decoded.duration);
+        sendClientReady(url, true);
+        renderTracks();
+
+        if (roomState && roomState.track_url === url) {
+          applyRoomState(roomState);
+        }
+        return true;
+      } catch (e) {
+        // Keep raw buffer so we can retry after user gesture if browser required unlock first
+        pendingRawBuffer = arrayBuf;
+        pendingRawUrl = url;
+        loadingUrl = null;
+        syncStatusEl.textContent = audioUnlocked
+          ? "Failed to decode audio file"
+          : "Tap 'Join Sync Session' to finish loading audio";
+        sendClientReady(url, false);
+        return false;
+      }
+    }
+
+    async function preloadTrack(url) {
+      if (!url) {
+        stopCurrentSource();
+        activeBuffer = null;
+        activeBufferUrl = null;
+        pendingRawBuffer = null;
+        pendingRawUrl = null;
+        loadingUrl = null;
+        reportedReadyUrl = null;
+        durationTimeEl.textContent = "0:00";
+        currentTimeEl.textContent = "0:00";
+        seekBar.value = 0;
+        return;
+      }
+
+      if (activeBufferUrl === url && activeBuffer) {
+        if (reportedReadyUrl !== url) {
+          sendClientReady(url, true);
+        }
+        return;
+      }
+
+      if (loadingUrl === url) return;
+
+      stopCurrentSource();
+      activeBuffer = null;
+      activeBufferUrl = null;
+      pendingRawBuffer = null;
+      pendingRawUrl = null;
+      loadingUrl = url;
+      sendClientReady(url, false);
+      syncStatusEl.textContent = "Downloading full track to RAM...";
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arrayBuf = await res.arrayBuffer();
+        if (loadingUrl !== url || (roomState && roomState.track_url !== url)) return;
+        await decodePendingBuffer(url, arrayBuf);
+      } catch (e) {
+        if (loadingUrl === url) {
+          loadingUrl = null;
+          syncStatusEl.textContent = "Error downloading track";
+          sendClientReady(url, false);
+        }
       }
     }
 
     joinBtn.addEventListener("click", async () => {
-      try {
-        audio.muted = true;
-        await audio.play().catch(() => {});
-        audio.pause();
-        audio.muted = false;
-      } catch (e) {}
-      audioUnlocked = true;
-      unlockBanner.classList.add("hidden");
+      await unlockAudio();
       burstCalibrateClock();
       if (roomState) applyRoomState(roomState);
     });
@@ -321,11 +544,13 @@
 
       ws.onopen = () => {
         connDot.classList.add("connected");
+        reportedReadyUrl = null;
         burstCalibrateClock();
       };
 
       ws.onclose = () => {
         connDot.classList.remove("connected");
+        reportedReadyUrl = null;
         setTimeout(connectWS, 1500);
       };
 
@@ -339,23 +564,39 @@
           const clientMidMs = (sendMs + recvMs) / 2;
           const offset = serverMidMs - clientMidMs;
 
-          if (rtt <= bestRttMs * 1.25 || bestRttMs === Infinity) {
-            if (rtt < bestRttMs) bestRttMs = rtt;
-            clockOffsetMs = bestRttMs === rtt ? offset : clockOffsetMs * 0.7 + offset * 0.3;
+          let improved = false;
+          if (rtt < bestRttMs) {
+            bestRttMs = rtt;
+            clockOffsetMs = offset;
+            improved = true;
           }
-          syncMetricsEl.textContent = `RTT: ${rtt.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+          syncMetricsEl.textContent = `Best RTT: ${bestRttMs.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+
+          // If a manual recalibration improved our clock offset during a future-start countdown,
+          // re-schedule on the hardware clock before playback begins.
+          if (
+            improved &&
+            awaitingRecalibrateApply &&
+            roomState &&
+            roomState.is_playing &&
+            audioUnlocked &&
+            audioCtx &&
+            scheduledStartCtxTime !== null &&
+            audioCtx.currentTime < scheduledStartCtxTime - 0.15
+          ) {
+            applyRoomState(roomState);
+          }
         } else if (msg.type === "recalibrate") {
-          syncStatusEl.textContent = "Recalibrating clocks with server...";
+          awaitingRecalibrateApply = true;
+          syncStatusEl.textContent = "Recalibrating clocks (10-ping burst)...";
           burstCalibrateClock();
         } else if (msg.type === "state") {
           roomState = msg;
-          if (msg.client_count !== undefined) {
-            clientCountEl.textContent = `${msg.client_count} device${msg.client_count === 1 ? "" : "s"} connected`;
-          }
+          updateRoomCounts(msg);
           applyRoomState(msg);
           renderTracks();
         } else if (msg.type === "clients") {
-          clientCountEl.textContent = `${msg.client_count} device${msg.client_count === 1 ? "" : "s"} connected`;
+          updateRoomCounts(msg);
         } else if (msg.type === "tracks_updated") {
           cachedTracks = msg.tracks;
           renderTracks();
@@ -363,124 +604,152 @@
       };
     }
 
-    function sendPing() {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "ping", client_send_ms: nowMs() }));
-      }
-    }
-
-    setInterval(() => {
-      sendPing();
-      correctDrift();
-    }, 2000);
-
-    function expectedPositionSec(state) {
-      if (!state) return 0;
-      if (!state.is_playing) return state.anchor_position_sec;
-      const elapsedSec = (estimatedServerNowMs() - state.anchor_server_ms) / 1000.0;
-      return state.anchor_position_sec + elapsedSec;
-    }
-
     function applyRoomState(state) {
-      if (scheduledTimer) {
-        clearTimeout(scheduledTimer);
-        scheduledTimer = null;
-      }
-
       trackTitleEl.textContent = state.track_name || "No track selected";
 
-      if (state.track_url && audio.getAttribute("data-src") !== state.track_url) {
-        audio.setAttribute("data-src", state.track_url);
-        audio.src = state.track_url;
-        audio.load();
+      if (!state.track_url) {
+        preloadTrack(null);
+        syncStatusEl.textContent = "No track selected";
+        return;
       }
 
-      if (!state.track_url) return;
+      if (activeBufferUrl !== state.track_url || !activeBuffer) {
+        preloadTrack(state.track_url);
+        return;
+      }
+
+      if (reportedReadyUrl !== state.track_url) {
+        sendClientReady(state.track_url, true);
+      }
+
+      seekBar.max = activeBuffer.duration;
+      durationTimeEl.textContent = formatTime(activeBuffer.duration);
 
       if (!state.is_playing) {
-        audio.pause();
-        audio.playbackRate = 1.0;
-        audio.currentTime = state.anchor_position_sec;
-        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused (Synced)";
+        awaitingRecalibrateApply = false;
+        stopCurrentSource();
+        const pausedPos = Math.max(0, Math.min(state.anchor_position_sec, activeBuffer.duration));
+        scheduledStartOffsetSec = pausedPos;
+        if (!isSeeking) {
+          seekBar.value = pausedPos;
+          currentTimeEl.textContent = formatTime(pausedPos);
+        }
+        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused (Ready)";
         return;
       }
 
       if (!audioUnlocked) {
+        stopCurrentSource();
         syncStatusEl.textContent = "Playing on room — tap 'Join Sync Session' above!";
         return;
       }
 
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+
+      stopCurrentSource();
+
       const srvNow = estimatedServerNowMs();
-      const delayMs = state.anchor_server_ms - srvNow;
+      const rawDelaySec = (state.anchor_server_ms - srvNow) / 1000.0;
+      const delaySeconds = rawDelaySec + latencyOffsetMs / 1000.0;
 
-      if (delayMs > 15) {
-        audio.pause();
-        audio.currentTime = state.anchor_position_sec;
-        syncStatusEl.textContent = state.force_sync
-          ? `Manual re-syncing in ${Math.round(delayMs)}ms...`
-          : `Starting in ${Math.round(delayMs)}ms...`;
+      let startCtxTime;
+      let offsetSeconds;
 
-        scheduledTimer = setTimeout(async () => {
-          audio.currentTime = state.anchor_position_sec;
-          audio.playbackRate = 1.0;
-          try {
-            await audio.play();
-            syncStatusEl.textContent = state.force_sync ? "Force Synced (Live)" : "Synced (Live)";
-          } catch (e) {
-            syncStatusEl.textContent = "Tap Join Sync Session to allow audio";
-          }
-        }, delayMs);
+      if (delaySeconds > 0) {
+        startCtxTime = ctx.currentTime + delaySeconds;
+        offsetSeconds = Math.max(0, state.anchor_position_sec);
       } else {
-        const targetPos = Math.max(0, expectedPositionSec(state));
-        audio.currentTime = targetPos;
-        audio.playbackRate = 1.0;
-        audio.play().then(() => {
-          syncStatusEl.textContent = state.force_sync ? "Force Synced (Live)" : "Synced (Live)";
-        }).catch(() => {});
+        startCtxTime = ctx.currentTime;
+        offsetSeconds = Math.max(0, state.anchor_position_sec + (-delaySeconds));
+      }
+
+      if (offsetSeconds >= activeBuffer.duration) {
+        scheduledStartOffsetSec = activeBuffer.duration;
+        seekBar.value = activeBuffer.duration;
+        currentTimeEl.textContent = formatTime(activeBuffer.duration);
+        syncStatusEl.textContent = "Track finished";
+        return;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = activeBuffer;
+      src.connect(ctx.destination);
+      src.start(startCtxTime, offsetSeconds);
+
+      sourceNode = src;
+      scheduledStartCtxTime = startCtxTime;
+      scheduledStartOffsetSec = offsetSeconds;
+      isSourcePlaying = true;
+
+      src.onended = () => {
+        if (sourceNode === src) {
+          sourceNode = null;
+          scheduledStartCtxTime = null;
+          isSourcePlaying = false;
+          awaitingRecalibrateApply = false;
+          syncStatusEl.textContent = "Track finished";
+        }
+      };
+
+      updatePlaybackUI();
+    }
+
+    function updatePlaybackUI() {
+      if (!activeBuffer || !roomState || !roomState.is_playing || !isSourcePlaying || !audioCtx || scheduledStartCtxTime === null) {
+        return;
+      }
+
+      const remainingSec = scheduledStartCtxTime - audioCtx.currentTime;
+      if (remainingSec > 0) {
+        const prefix = roomState.force_sync ? "Re-syncing in" : "Starting in";
+        syncStatusEl.textContent = `${prefix} ${remainingSec.toFixed(1)}s...`;
+        if (!isSeeking) {
+          seekBar.value = scheduledStartOffsetSec;
+          currentTimeEl.textContent = formatTime(scheduledStartOffsetSec);
+        }
+      } else {
+        awaitingRecalibrateApply = false;
+        const pos = Math.min(
+          activeBuffer.duration,
+          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
+        );
+        syncStatusEl.textContent = roomState.force_sync ? "Force Synced (Live)" : "Synced (Live)";
+        if (!isSeeking) {
+          seekBar.value = pos;
+          currentTimeEl.textContent = formatTime(pos);
+        }
       }
     }
 
-    function correctDrift() {
-      if (!roomState || !roomState.is_playing || !audioUnlocked || audio.paused) return;
-      const expected = expectedPositionSec(roomState);
-      if (expected < 0) return;
+    // UI-only refresh timer for countdown and progress bar (never triggers audio start)
+    setInterval(updatePlaybackUI, 80);
 
-      const actual = audio.currentTime;
-      const driftMs = (actual - expected) * 1000.0;
-
-      if (Math.abs(driftMs) > 75) {
-        audio.currentTime = expected;
-        audio.playbackRate = 1.0;
-        syncStatusEl.textContent = `Hard synced (${driftMs.toFixed(0)}ms drift)`;
-      } else if (Math.abs(driftMs) > 12) {
-        audio.playbackRate = driftMs > 0 ? 0.985 : 1.015;
-        syncStatusEl.textContent = `Micro-syncing (${driftMs.toFixed(0)}ms)`;
-      } else {
-        audio.playbackRate = 1.0;
-        syncStatusEl.textContent = `In Sync (±${Math.abs(driftMs).toFixed(0)}ms)`;
-      }
-    }
-
-    playBtn.addEventListener("click", () => {
+    playBtn.addEventListener("click", async () => {
       if (!audioUnlocked) {
-        audioUnlocked = true;
-        unlockBanner.classList.add("hidden");
+        await unlockAudio();
       }
       if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "play", position_sec: audio.currentTime || 0 }));
+        let pos = getCurrentPlaybackPositionSec();
+        if (activeBuffer && pos >= activeBuffer.duration - 0.1) {
+          pos = 0;
+        }
+        ws.send(JSON.stringify({ type: "play", position_sec: pos }));
       }
     });
 
     pauseBtn.addEventListener("click", () => {
       if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "pause", position_sec: audio.currentTime || 0 }));
+        ws.send(JSON.stringify({ type: "pause", position_sec: getCurrentPlaybackPositionSec() }));
       }
     });
 
-    syncNowBtn.addEventListener("click", () => {
+    syncNowBtn.addEventListener("click", async () => {
       if (!audioUnlocked) {
-        audioUnlocked = true;
-        unlockBanner.classList.add("hidden");
+        await unlockAudio();
       }
       if (ws && ws.readyState === WebSocket.OPEN) {
         syncNowBtn.disabled = true;
@@ -491,6 +760,20 @@
           syncNowBtn.disabled = false;
           syncNowBtn.textContent = "⟳ Sync Now";
         }, 800);
+      }
+    });
+
+    latencySlider.addEventListener("input", () => {
+      latencyOffsetMs = parseInt(latencySlider.value, 10) || 0;
+      latencyValueEl.textContent = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
+      try {
+        localStorage.setItem("beatsync_latency_ms", String(latencyOffsetMs));
+      } catch (e) {}
+    });
+
+    latencySlider.addEventListener("change", () => {
+      if (roomState && roomState.is_playing && activeBuffer && audioUnlocked) {
+        applyRoomState(roomState);
       }
     });
 
@@ -507,17 +790,6 @@
       }
     });
 
-    audio.addEventListener("timeupdate", () => {
-      if (!isSeeking && isFinite(audio.duration)) {
-        seekBar.max = audio.duration;
-        seekBar.value = audio.currentTime;
-        currentTimeEl.textContent = formatTime(audio.currentTime);
-        durationTimeEl.textContent = formatTime(audio.duration);
-      }
-    });
-
-    let cachedTracks = [];
-
     async function fetchTracks() {
       const res = await fetch("/api/tracks");
       const data = await res.json();
@@ -528,18 +800,33 @@
     function renderTracks() {
       trackListEl.innerHTML = "";
       if (cachedTracks.length === 0) {
-        trackListEl.innerHTML = `<li class="track-item" style="color:var(--muted);cursor:default;">No tracks yet. Upload an audio file above!</li>`;
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.style.color = "var(--muted)";
+        li.style.cursor = "default";
+        li.textContent = "No tracks yet. Upload an audio file above!";
+        trackListEl.appendChild(li);
         return;
       }
       cachedTracks.forEach((t) => {
         const li = document.createElement("li");
         const isActive = roomState && roomState.track_url === t.url;
         li.className = "track-item" + (isActive ? " active" : "");
-        li.innerHTML = `<span>${t.name}</span>${isActive ? '<span class="badge">ACTIVE</span>' : ""}`;
-        li.onclick = () => {
+
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = t.name;
+        li.appendChild(nameSpan);
+
+        if (isActive) {
+          const badge = document.createElement("span");
+          badge.className = "badge";
+          badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
+          li.appendChild(badge);
+        }
+
+        li.onclick = async () => {
           if (!audioUnlocked) {
-            audioUnlocked = true;
-            unlockBanner.classList.add("hidden");
+            await unlockAudio();
           }
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));

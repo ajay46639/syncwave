@@ -16,6 +16,13 @@ Synchronized multi-device audio playback over your local Wi-Fi/LAN using a light
 
 3. **Connect Devices:**
    - Open the Network Access URL printed in the terminal (e.g., `http://192.168.1.45:8000`) on all devices connected to the same Wi-Fi/LAN.
-   - Click **"Join Sync Session"** on each device to unlock browser audio playback.
-   - Upload or select any audio file and press **Play**.
-   - Use the **"Sync Now"** button anytime to force an immediate server-wide clock recalibration and hard alignment across all connected devices.
+   - Click **"Join Sync Session"** on each device to unlock browser audio playback and run a clock calibration burst.
+   - Upload or select any audio file. Wait until devices finish preloading (`2/2 devices ready`), then press **Play**.
+   - Use the **"⟳ Sync Now"** button anytime to run a fresh clock calibration burst and re-anchor the track timeline 2.5 seconds ahead across all devices.
+
+## How v3 Sync Works
+
+- **Full Preload + Ready Check:** Instead of streaming via `<audio>`, every client fetches the full track as an `ArrayBuffer`, decodes it into RAM with the Web Audio API (`decodeAudioData`), and reports readiness (`ready_count/total_count` in the header).
+- **2.5s Scheduled Hardware-Clock Start:** `play`, `seek` (while playing), and `Sync Now` schedule `anchor_server_ms` 2.5 seconds in the future. Each client triggers `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` directly on the hardware audio clock while showing a live countdown (`Starting in 2.4s...`).
+- **Lowest-RTT Burst Calibration:** Clients run a rapid 10-ping NTP-style WebSocket burst on connect, on clicking **Join Sync Session**, and on manual **Sync Now**, selecting the lowest-RTT sample (no continuous 2-second drift loop or `playbackRate` nudging).
+- **Per-Device Latency Offset:** A local **Latency Offset** slider (`-100ms` to `+100ms`, saved in `localStorage`) shifts `delaySeconds` on that device to compensate for Bluetooth headphones or slower phone audio pipelines.
