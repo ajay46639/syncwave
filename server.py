@@ -10,7 +10,7 @@ from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-app = FastAPI(title="BeatSync Local Server")
+app = FastAPI(title="SyncWave Local Server")
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -259,7 +259,7 @@ if __name__ == "__main__":
     local_ip = get_local_ip()
     port = 8000
     print("=" * 60)
-    print("  BeatSync Local Server is Running!")
+    print("  SyncWave Local Server is Running!")
     print(f"  Local Access:   http://127.0.0.1:{port}")
     print(f"  Network Access: http://{local_ip}:{port}")
     print("  Open the Network Access URL on all devices on your Wi-Fi.")

@@ -1,4 +1,4 @@
-# BeatSync (Local Network Python Edition)
+# SyncWave (Local Network Python Edition)
 
 Synchronized multi-device audio playback over your local Wi-Fi/LAN using a lightweight Python server.
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BeatSync — Local Multi-Device Audio Sync</title>
+  <title>SyncWave — Local Multi-Device Audio Sync</title>
   <style>
     :root {
       --bg: #0b0d12;
@@ -239,7 +239,7 @@
     <header>
       <div class="brand">
         <div id="connDot" class="dot"></div>
-        <span>BeatSync LAN</span>
+        <span>SyncWave LAN</span>
       </div>
       <div class="stats">
         <div id="clientCount">1 device connected</div>
@@ -335,7 +335,7 @@
     let awaitingRecalibrateApply = false;
 
     try {
-      const savedLatency = parseInt(localStorage.getItem("beatsync_latency_ms") || "0", 10);
+      const savedLatency = parseInt(localStorage.getItem("syncwave_latency_ms") || "0", 10);
       if (isFinite(savedLatency)) {
         latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
       }
@@ -767,7 +767,7 @@
       latencyOffsetMs = parseInt(latencySlider.value, 10) || 0;
       latencyValueEl.textContent = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
       try {
-        localStorage.setItem("beatsync_latency_ms", String(latencyOffsetMs));
+        localStorage.setItem("syncwave_latency_ms", String(latencyOffsetMs));
       } catch (e) {}
     });
 
