@@ -662,13 +662,40 @@
       border: 1px solid var(--panel-border);
       font-size: 0.84rem;
     }
+    .device-name-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .device-label-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 112px;
+      max-width: 155px;
+      flex-shrink: 0;
+    }
     .device-label {
-      min-width: 108px;
       font-weight: 600;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .you-badge {
+      font-size: 0.62rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .rename-btn {
+      padding: 2px 5px;
+      font-size: 0.72rem;
+      border-radius: 6px;
+      flex-shrink: 0;
     }
     .device-vol-slider {
       flex: 1;
@@ -787,6 +814,16 @@
         <h3>Devices &amp; Volume</h3>
         <span id="devicesHeaderCount" class="queue-count">1 online</span>
       </div>
+      <div class="device-name-bar">
+        <input
+          id="myDeviceNameInput"
+          class="import-input"
+          type="text"
+          maxlength="24"
+          placeholder="Your device name (e.g. Ajay's Phone)..."
+        />
+        <button id="saveDeviceNameBtn" type="button" class="import-btn secondary">Save Name</button>
+      </div>
       <ul id="deviceList" class="device-list"></ul>
     </div>
 
@@ -871,6 +908,8 @@
     const syncNowBtn = document.getElementById("syncNowBtn");
     const deviceListEl = document.getElementById("deviceList");
     const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
+    const myDeviceNameInput = document.getElementById("myDeviceNameInput");
+    const saveDeviceNameBtn = document.getElementById("saveDeviceNameBtn");
     const latencySlider = document.getElementById("latencySlider");
     const latencyValueEl = document.getElementById("latencyValue");
     const latencyResetBtn = document.getElementById("latencyResetBtn");
@@ -1070,6 +1109,48 @@
     let latencyOffsetMs = 0;
     let myClientId = null;
     let myClientLabel = "This device";
+    let savedCustomDeviceName = "";
+    try {
+      savedCustomDeviceName = (localStorage.getItem("syncwave_device_name") || "").trim().slice(0, 24);
+    } catch (e) {}
+    if (savedCustomDeviceName) {
+      myDeviceNameInput.value = savedCustomDeviceName;
+    }
+
+    function sendDeviceName(targetDeviceId, rawName) {
+      const clean = (rawName || "").replace(/\s+/g, " ").trim().slice(0, 24);
+      if (targetDeviceId === myClientId || targetDeviceId === null) {
+        savedCustomDeviceName = clean;
+        myDeviceNameInput.value = clean;
+        try {
+          if (clean) {
+            localStorage.setItem("syncwave_device_name", clean);
+          } else {
+            localStorage.removeItem("syncwave_device_name");
+          }
+        } catch (e) {}
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          type: "set_device_name",
+          target_device_id: targetDeviceId,
+          name: clean,
+        }));
+      }
+    }
+
+    saveDeviceNameBtn.addEventListener("click", () => {
+      sendDeviceName(myClientId, myDeviceNameInput.value);
+      saveDeviceNameBtn.textContent = "Saved!";
+      setTimeout(() => { saveDeviceNameBtn.textContent = "Save Name"; }, 1200);
+    });
+    myDeviceNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        sendDeviceName(myClientId, myDeviceNameInput.value);
+        saveDeviceNameBtn.textContent = "Saved!";
+        setTimeout(() => { saveDeviceNameBtn.textContent = "Save Name"; }, 1200);
+      }
+    });
     let syncedDevices = [];
     let syncReportTimer = null;
 
@@ -1217,10 +1298,36 @@
         li.className = "device-row";
         li.dataset.deviceId = String(d.id);
 
+        const labelWrap = document.createElement("div");
+        labelWrap.className = "device-label-wrap";
+
         const label = document.createElement("span");
         label.className = "device-label";
-        label.textContent = isSelf ? `${d.label} (You)` : d.label;
-        li.appendChild(label);
+        label.textContent = d.label;
+        label.title = d.label;
+        labelWrap.appendChild(label);
+
+        if (isSelf) {
+          const youBadge = document.createElement("span");
+          youBadge.className = "you-badge";
+          youBadge.textContent = "You";
+          labelWrap.appendChild(youBadge);
+        }
+
+        const renameBtn = document.createElement("button");
+        renameBtn.type = "button";
+        renameBtn.className = "mini-btn rename-btn";
+        renameBtn.textContent = "✎";
+        renameBtn.title = `Rename ${d.label}`;
+        renameBtn.setAttribute("aria-label", `Rename ${d.label}`);
+        renameBtn.addEventListener("click", () => {
+          const next = prompt(`Enter name for ${d.label}:`, d.label);
+          if (next === null) return;
+          sendDeviceName(d.id, next);
+        });
+        labelWrap.appendChild(renameBtn);
+
+        li.appendChild(labelWrap);
 
         const slider = document.createElement("input");
         slider.type = "range";
@@ -1543,11 +1650,15 @@
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;
+          if (savedCustomDeviceName) {
+            sendDeviceName(myClientId, savedCustomDeviceName);
+          }
           renderDevicesList();
         } else if (msg.type === "sync_summary") {
           syncedDevices = Array.isArray(msg.devices) ? msg.devices : [];
           const self = syncedDevices.find((d) => d.id === myClientId);
           if (self) {
+            myClientLabel = self.label;
             if (typeof self.volume === "number") myVolume = self.volume;
             if (typeof self.muted === "boolean") myMuted = self.muted;
             applyLocalGain();

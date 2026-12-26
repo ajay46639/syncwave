@@ -700,6 +700,26 @@ async def websocket_endpoint(ws: WebSocket):
                         if updated:
                             await broadcast(state.to_sync_summary_payload())
 
+            elif msg_type == "set_device_name":
+                raw_name = msg.get("name", "")
+                clean_name = re.sub(r"\s+", " ", str(raw_name)).strip()[:24]
+                target_id = msg.get("target_device_id")
+                target_client = None
+                if target_id is None:
+                    target_client = state.clients.get(ws)
+                else:
+                    try:
+                        tid = int(target_id)
+                    except (TypeError, ValueError):
+                        tid = None
+                    if tid is not None:
+                        target_client = next((c for c in state.clients.values() if c["id"] == tid), None)
+                if target_client is not None:
+                    final_label = clean_name if clean_name else f"Device #{target_client['id']}"
+                    target_client["label"] = final_label
+                    target_client["name"] = final_label
+                    await broadcast(state.to_sync_summary_payload())
+
             elif msg_type == "select_track":
                 url = msg.get("url")
                 name = msg.get("name")
