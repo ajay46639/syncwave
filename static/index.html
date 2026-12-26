@@ -2,8 +2,8 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SyncWave — Local Audio Sync</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SyncWave v2.2.0 — Music &amp; LAN Sync</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="apple-touch-icon" href="/static/logo.png" />
   <style>
@@ -20,10 +20,14 @@
       --green-text: #ffffff;
       --amber: #d97706;
       --danger: #dc2626;
+      --heart: #e11d48;
+      --heart-soft: rgba(225, 29, 72, 0.1);
       --text: #111827;
       --muted: #6b7280;
       --shadow: 0 2px 12px rgba(17, 24, 39, 0.05);
       --backdrop: rgba(17, 24, 39, 0.45);
+      --bottom-nav-h: 64px;
+      --mini-player-h: 60px;
     }
     [data-theme="dark"] {
       --bg: #0b0d12;
@@ -38,6 +42,8 @@
       --green-text: #06211a;
       --amber: #feca57;
       --danger: #f87171;
+      --heart: #fb7185;
+      --heart-soft: rgba(251, 113, 133, 0.16);
       --text: #f1f3f9;
       --muted: #8b95b0;
       --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
@@ -51,7 +57,7 @@
       min-height: 100vh;
       display: flex;
       justify-content: center;
-      padding: 18px 14px 40px;
+      padding: 14px 12px calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + env(safe-area-inset-bottom, 0px));
       transition: background 0.18s ease, color 0.18s ease;
     }
     .container {
@@ -59,25 +65,28 @@
       max-width: 600px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
     header {
+      position: sticky;
+      top: 10px;
+      z-index: 40;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
       box-shadow: var(--shadow);
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-radius: 14px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       font-weight: 700;
-      font-size: 1.08rem;
+      font-size: 1.05rem;
       min-width: 0;
     }
     .brand-logo {
@@ -86,6 +95,17 @@
       border-radius: 50%;
       display: block;
       object-fit: cover;
+      flex-shrink: 0;
+    }
+    .version-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(79, 70, 229, 0.25);
+      padding: 2px 6px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
       flex-shrink: 0;
     }
     .dot {
@@ -102,16 +122,16 @@
     .header-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-shrink: 0;
     }
     .status-pill {
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
       color: var(--muted);
       background: var(--panel-soft);
       border: 1px solid var(--panel-border);
-      padding: 5px 10px;
+      padding: 5px 9px;
       border-radius: 999px;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
@@ -121,27 +141,38 @@
       border: 1px solid var(--panel-border);
       box-shadow: var(--shadow);
       border-radius: 14px;
-      padding: 18px;
+      padding: 16px;
+    }
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tab-panel.active {
+      display: flex;
     }
     .unlock-banner {
       background: var(--accent-soft);
       border: 1px solid var(--accent);
       text-align: center;
-      padding: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
     }
     .unlock-banner p {
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       color: var(--text);
-      margin-bottom: 12px;
     }
     button {
       background: var(--accent);
       color: #ffffff;
       border: none;
-      padding: 10px 16px;
+      padding: 9px 15px;
       border-radius: 10px;
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       cursor: pointer;
       transition: background 0.15s, transform 0.08s, opacity 0.15s, border-color 0.15s;
     }
@@ -177,15 +208,12 @@
       background: var(--panel-soft);
       color: var(--text);
       border: 1px solid var(--panel-border);
-      font-size: 1rem;
+      font-size: 0.96rem;
     }
-    button.icon-btn:hover:not(:disabled) {
-      border-color: var(--accent);
-      background: var(--panel-soft);
-    }
+    button.icon-btn:hover:not(:disabled) { border-color: var(--accent); }
     .invite-btn {
-      padding: 7px 11px;
-      font-size: 0.78rem;
+      padding: 6px 10px;
+      font-size: 0.76rem;
       border-radius: 9px;
       background: var(--accent-soft);
       color: var(--accent);
@@ -196,179 +224,16 @@
       background: var(--accent);
       color: #ffffff;
     }
-    .now-playing {
-      text-align: center;
-    }
-    .track-title {
-      font-size: 1.12rem;
-      font-weight: 700;
-      margin-bottom: 6px;
-      word-break: break-word;
-    }
-    .player-meta-row {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-      min-height: 22px;
-    }
-    .sync-status {
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--green);
-    }
-    .ready-pill {
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--muted);
-      background: var(--panel-soft);
-      border: 1px solid var(--panel-border);
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-variant-numeric: tabular-nums;
-    }
-    .ready-pill.all-ready {
-      color: var(--green);
-      border-color: var(--green);
-      background: var(--green-soft);
-    }
-    .ready-action-row {
-      display: flex;
-      justify-content: center;
-      margin-bottom: 14px;
-    }
-    button.ready-btn {
-      min-width: 160px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      background: var(--accent);
-      color: #ffffff;
-    }
-    button.ready-btn.is-ready {
-      background: var(--green-soft);
-      color: var(--green);
-      border: 1px solid var(--green);
-    }
-    .spinner {
-      width: 14px;
-      height: 14px;
-      border: 2px solid currentColor;
-      border-right-color: transparent;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      display: inline-block;
-    }
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-    .progress-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    input[type="range"] {
-      flex: 1;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .controls {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .controls button {
-      min-width: 92px;
-      flex: 0 1 auto;
-    }
-    .sync-drawer {
-      margin-top: 16px;
-      padding-top: 12px;
-      border-top: 1px solid var(--panel-border);
-      text-align: left;
-    }
-    .sync-drawer summary {
-      cursor: pointer;
-      list-style: none;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--muted);
-      user-select: none;
-      padding: 2px 0;
-    }
-    .sync-drawer summary::-webkit-details-marker { display: none; }
-    .sync-drawer summary::after {
-      content: "▾";
-      font-size: 0.85rem;
-      transition: transform 0.15s;
-    }
-    .sync-drawer[open] summary::after {
-      transform: rotate(180deg);
-    }
-    .drawer-body {
-      margin-top: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .latency-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-    .latency-wrap label {
-      white-space: nowrap;
-      font-weight: 600;
-      color: var(--text);
-    }
-    .latency-wrap span {
-      min-width: 48px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-      font-weight: 600;
-    }
-    .latency-scale {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.7rem;
-      color: var(--muted);
-      padding: 0 2px;
-    }
-    .nudge-row {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .tuning-meta {
-      font-size: 0.74rem;
-      color: var(--muted);
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-    }
     .section-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 11px;
     }
+    .section-header h2,
     .section-header h3 {
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--muted);
       text-transform: uppercase;
@@ -378,41 +243,75 @@
       background: var(--panel-soft);
       border: 1px solid var(--panel-border);
       color: var(--text);
-      padding: 6px 12px;
+      padding: 6px 11px;
       border-radius: 9px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
     }
     .upload-label:hover { border-color: var(--accent); }
     #fileInput { display: none; }
-    .upload-status {
+    .upload-status, .import-status {
       font-size: 0.78rem;
-      color: var(--green);
-      margin-bottom: 10px;
-      min-height: 16px;
+      color: var(--muted);
+      margin-top: 8px;
+      min-height: 14px;
     }
-    .upload-status:empty { display: none; }
+    .upload-status:empty, .import-status:empty { display: none; margin-top: 0; }
+    .search-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .text-input {
+      flex: 1;
+      min-width: 170px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); }
+    .chip-row {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    button.filter-chip {
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      border-radius: 999px;
+      background: var(--panel-soft);
+      color: var(--muted);
+      border: 1px solid var(--panel-border);
+    }
+    button.filter-chip.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
     .track-list {
       list-style: none;
       display: flex;
       flex-direction: column;
       gap: 7px;
-      max-height: 260px;
-      overflow-y: auto;
     }
     .track-item {
       padding: 10px 12px;
       background: var(--panel-soft);
       border: 1px solid var(--panel-border);
-      border-radius: 10px;
+      border-radius: 11px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      font-size: 0.9rem;
+      font-size: 0.89rem;
       transition: border-color 0.14s, background 0.14s;
     }
     .track-item:hover { border-color: var(--accent); }
@@ -420,73 +319,60 @@
       border-color: var(--green);
       background: var(--green-soft);
     }
-    .track-name {
+    .track-main {
       flex: 1;
       min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .track-name {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      font-weight: 500;
+    }
+    .track-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .track-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       flex-shrink: 0;
     }
     button.mini-btn {
-      padding: 4px 9px;
+      padding: 5px 9px;
       font-size: 0.74rem;
-      border-radius: 7px;
+      border-radius: 8px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
       color: var(--text);
       font-weight: 600;
     }
-    button.mini-btn:hover:not(:disabled) {
-      border-color: var(--accent);
-      background: var(--panel);
-    }
+    button.mini-btn:hover:not(:disabled) { border-color: var(--accent); }
     button.mini-btn.danger:hover:not(:disabled) {
       border-color: var(--danger);
       color: var(--danger);
     }
-    .queue-index {
-      font-size: 0.76rem;
+    button.heart-btn {
+      padding: 5px 8px;
+      font-size: 0.85rem;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
       color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      min-width: 18px;
-    }
-    .drag-handle {
-      cursor: grab;
-      color: var(--muted);
-      font-size: 1rem;
       line-height: 1;
-      padding: 2px 4px;
-      user-select: none;
-      touch-action: none;
-      flex-shrink: 0;
     }
-    .drag-handle:active { cursor: grabbing; }
-    .track-item.dragging {
-      opacity: 0.55;
-      border-style: dashed;
-    }
-    .track-item.drag-over {
-      border-color: var(--accent);
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .queue-count {
-      font-size: 0.76rem;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
+    button.heart-btn.liked {
+      color: var(--heart);
+      border-color: var(--heart);
+      background: var(--heart-soft);
     }
     .badge {
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       padding: 2px 7px;
       border-radius: 999px;
       background: var(--green);
@@ -501,59 +387,23 @@
       color: var(--accent);
       font-weight: 700;
     }
-    .import-box {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--panel-border);
-    }
-    .import-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .import-input {
-      flex: 1;
-      min-width: 170px;
-      background: var(--panel-soft);
-      border: 1px solid var(--panel-border);
-      border-radius: 9px;
-      padding: 8px 11px;
-      color: var(--text);
-      font-size: 0.85rem;
-      outline: none;
-    }
-    .import-input:focus { border-color: var(--accent); }
-    .import-btn {
-      padding: 8px 12px;
-      font-size: 0.82rem;
-      border-radius: 9px;
-      white-space: nowrap;
-    }
-    .import-status {
-      font-size: 0.78rem;
-      color: var(--muted);
-      min-height: 16px;
-    }
-    .import-status:empty { display: none; }
     .search-results {
       list-style: none;
       display: flex;
       flex-direction: column;
       gap: 6px;
+      margin-top: 8px;
     }
     .search-results:empty { display: none; }
     .search-result-item {
       width: 100%;
       text-align: left;
-      padding: 8px 11px;
+      padding: 9px 11px;
       background: var(--panel-soft);
       border: 1px solid var(--panel-border);
-      border-radius: 8px;
+      border-radius: 9px;
       color: var(--text);
-      font-size: 0.82rem;
+      font-size: 0.83rem;
       font-weight: 500;
       display: flex;
       justify-content: space-between;
@@ -577,6 +427,410 @@
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
+    .storage-summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(79, 70, 229, 0.22);
+      margin-bottom: 12px;
+    }
+    .storage-total {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .storage-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .wifi-guide {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.81rem;
+      color: var(--muted);
+      padding: 10px 14px;
+    }
+    .wifi-guide strong { color: var(--text); }
+    .now-playing { text-align: center; }
+    .track-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+    .player-meta-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      min-height: 22px;
+    }
+    .sync-status {
+      font-size: 0.81rem;
+      font-weight: 500;
+      color: var(--green);
+    }
+    .ready-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .ready-pill.all-ready {
+      color: var(--green);
+      border-color: var(--green);
+      background: var(--green-soft);
+    }
+    .ready-action-row {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    button.ready-btn {
+      min-width: 155px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    button.ready-btn.is-ready {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .controls button { min-width: 88px; }
+    .sync-drawer {
+      margin-top: 14px;
+      padding-top: 11px;
+      border-top: 1px solid var(--panel-border);
+      text-align: left;
+    }
+    .sync-drawer summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+    }
+    .sync-drawer summary::-webkit-details-marker { display: none; }
+    .sync-drawer summary::after {
+      content: "▾";
+      transition: transform 0.15s;
+    }
+    .sync-drawer[open] summary::after { transform: rotate(180deg); }
+    .drawer-body {
+      margin-top: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .latency-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+    .latency-wrap label { font-weight: 600; white-space: nowrap; }
+    .latency-wrap span {
+      min-width: 48px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .latency-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .nudge-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tuning-meta {
+      font-size: 0.73rem;
+      color: var(--muted);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .queue-index {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 18px;
+    }
+    .drag-handle {
+      cursor: grab;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      padding: 2px 4px;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    .drag-handle:active { cursor: grabbing; }
+    .track-item.dragging { opacity: 0.55; border-style: dashed; }
+    .track-item.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 -2px 0 var(--accent);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .queue-count {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .device-name-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .device-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .device-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      font-size: 0.82rem;
+    }
+    .device-label-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 108px;
+      max-width: 150px;
+      flex-shrink: 0;
+    }
+    .device-label {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .you-badge {
+      font-size: 0.6rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .rename-btn { padding: 2px 5px; font-size: 0.7rem; border-radius: 6px; flex-shrink: 0; }
+    .device-vol-slider { flex: 1; min-width: 65px; }
+    .device-vol-pct {
+      min-width: 34px;
+      text-align: right;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-player-dock {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+      width: 100%;
+      max-width: 600px;
+      height: var(--mini-player-h);
+      background: var(--panel);
+      border-top: 1px solid var(--panel-border);
+      border-left: 1px solid var(--panel-border);
+      border-right: 1px solid var(--panel-border);
+      border-radius: 14px 14px 0 0;
+      box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.08);
+      z-index: 50;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .mini-progress-track {
+      width: 100%;
+      height: 2.5px;
+      background: var(--panel-border);
+    }
+    .mini-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.12s linear;
+    }
+    .mini-player-inner {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 12px;
+      min-width: 0;
+    }
+    .mini-art {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .mini-meta {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .mini-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-status {
+      font-size: 0.7rem;
+      color: var(--green);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .bottom-nav {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 0;
+      width: 100%;
+      max-width: 600px;
+      height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--panel);
+      border-top: 1px solid var(--panel-border);
+      border-left: 1px solid var(--panel-border);
+      border-right: 1px solid var(--panel-border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 60;
+    }
+    .nav-item {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 0;
+      padding: 6px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 0.7rem;
+      font-weight: 600;
+    }
+    .nav-item:hover:not(:disabled) { background: var(--panel-soft); color: var(--text); }
+    .nav-item.active { color: var(--accent); }
+    .nav-item svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .brand-footer {
+      display: flex;
+      justify-content: center;
+      padding: 4px 0;
+    }
+    .built-by-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--shadow);
+      text-decoration: none;
+      font-size: 0.85rem;
+      color: var(--muted);
+      transition: transform 0.14s ease, border-color 0.15s ease;
+    }
+    .built-by-pill:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .built-by-dot { width: 7px; height: 7px; border-radius: 50%; background: #6366f1; flex-shrink: 0; }
+    .built-by-name {
+      font-weight: 600;
+      background: linear-gradient(90deg, #5b5bf7 0%, #059669 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .built-by-icon { width: 13px; height: 13px; color: #5b5bf7; flex-shrink: 0; }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -615,11 +869,7 @@
       align-items: center;
       margin-bottom: 14px;
     }
-    .qr-frame img {
-      width: 210px;
-      height: 210px;
-      display: block;
-    }
+    .qr-frame img { width: 210px; height: 210px; display: block; }
     .invite-url-row {
       display: flex;
       gap: 8px;
@@ -634,133 +884,29 @@
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 0.8rem;
-      color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       text-align: left;
       font-variant-numeric: tabular-nums;
     }
-    .invite-note {
-      font-size: 0.78rem;
-      color: var(--muted);
-      line-height: 1.4;
-    }
-    .device-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .device-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 11px;
-      border-radius: 10px;
-      background: var(--panel-soft);
-      border: 1px solid var(--panel-border);
+    .invite-note { font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+    .empty-msg {
+      padding: 14px;
+      text-align: center;
       font-size: 0.84rem;
-    }
-    .device-name-bar {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .device-label-wrap {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      min-width: 112px;
-      max-width: 155px;
-      flex-shrink: 0;
-    }
-    .device-label {
-      font-weight: 600;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .you-badge {
-      font-size: 0.62rem;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-    .rename-btn {
-      padding: 2px 5px;
-      font-size: 0.72rem;
-      border-radius: 6px;
-      flex-shrink: 0;
-    }
-    .device-vol-slider {
-      flex: 1;
-      min-width: 70px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    .device-vol-pct {
-      min-width: 34px;
-      text-align: right;
-      font-size: 0.76rem;
       color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .brand-footer {
-      display: flex;
-      justify-content: center;
-      padding: 6px 0 4px;
-    }
-    .built-by-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 18px;
-      border-radius: 999px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      box-shadow: var(--shadow);
-      text-decoration: none;
-      font-size: 0.9rem;
-      color: var(--muted);
-      transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .built-by-pill:hover {
-      border-color: var(--accent);
-      transform: translateY(-1px);
-    }
-    .built-by-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #6366f1;
-      flex-shrink: 0;
-    }
-    .built-by-name {
-      font-weight: 600;
-      background: linear-gradient(90deg, #5b5bf7 0%, #059669 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .built-by-icon {
-      width: 14px;
-      height: 14px;
-      color: #5b5bf7;
-      flex-shrink: 0;
+      background: var(--panel-soft);
+      border: 1px dashed var(--panel-border);
+      border-radius: 11px;
+      list-style: none;
     }
     .hidden { display: none !important; }
     @media (max-width: 480px) {
-      body { padding: 12px 10px 32px; }
-      header { padding: 10px 12px; }
-      .brand span { display: inline; font-size: 0.98rem; }
-      .card { padding: 14px; }
+      .brand span.brand-title { font-size: 0.96rem; }
+      .status-pill { font-size: 0.68rem; padding: 4px 7px; }
       .controls button { flex: 1 1 40%; min-width: 0; }
-      .status-pill { font-size: 0.7rem; padding: 4px 8px; }
+      .card { padding: 14px; }
     }
   </style>
 </head>
@@ -769,7 +915,8 @@
     <header>
       <div class="brand">
         <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
-        <span>SyncWave</span>
+        <span class="brand-title">SyncWave</span>
+        <span class="version-badge">v2.2.0</span>
         <div id="connDot" class="dot" title="Connection status"></div>
       </div>
       <div class="header-right">
@@ -798,135 +945,224 @@
 
     <div id="unlockBanner" class="card unlock-banner">
       <p>Tap once to unlock synchronized audio playback.</p>
-      <button id="joinBtn">Join Sync Session</button>
+      <button id="joinBtn" type="button">Join Sync Session</button>
     </div>
 
-    <div class="card now-playing">
-      <div id="trackTitle" class="track-title">No track selected</div>
-      <div class="player-meta-row">
-        <span id="syncStatus" class="sync-status">Ready</span>
-        <span id="readyCount" class="ready-pill">0 / 1 Ready</span>
-      </div>
-
-      <div id="readyActionRow" class="ready-action-row hidden">
-        <button id="readyBtn" type="button" class="ready-btn" disabled>Loading...</button>
-      </div>
-
-      <div class="progress-wrap">
-        <span id="currentTime">0:00</span>
-        <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" />
-        <span id="durationTime">0:00</span>
-      </div>
-
-      <div class="controls">
-        <button id="playBtn">Play</button>
-        <button id="pauseBtn" class="secondary">Pause</button>
-        <button id="localStopBtn" class="secondary" title="Stop audio on this device only">Stop Local</button>
-        <button id="nextBtn" class="secondary" disabled title="Switch to the next queued song">Next ⏭</button>
-        <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
-      </div>
-
-      <details id="syncDrawer" class="sync-drawer">
-        <summary>Sync Tuning &amp; Audio Settings</summary>
-        <div class="drawer-body">
-          <div class="latency-wrap">
-            <label for="latencySlider">Latency Offset</label>
-            <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
-            <span id="latencyValue">0ms</span>
-          </div>
-          <div class="latency-scale">
-            <span>◄ −100ms Earlier</span>
-            <span>0ms</span>
-            <span>Later +100ms ►</span>
-          </div>
-          <div class="nudge-row">
-            <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
-            <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
-            <button type="button" class="mini-btn" id="latencyResetBtn">Reset</button>
-            <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
-            <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
-          </div>
-          <div id="latencyGuideText" class="tuning-meta">Neutral — using network clock sync.</div>
-          <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
+    <!-- TAB 1: HOME (Unified Search, URL Import & Upload) -->
+    <section id="tab-home" class="tab-panel active" role="tabpanel">
+      <div class="card">
+        <div class="section-header">
+          <h2>Search &amp; Add Music</h2>
+          <label class="upload-label" for="fileInput">+ Upload Audio</label>
+          <input id="fileInput" type="file" accept="audio/*" />
         </div>
-      </details>
-    </div>
-
-    <div class="card">
-      <div class="section-header">
-        <h3>Devices &amp; Volume</h3>
-        <span id="devicesHeaderCount" class="queue-count">1 online</span>
-      </div>
-      <div class="device-name-bar">
-        <input
-          id="myDeviceNameInput"
-          class="import-input"
-          type="text"
-          maxlength="24"
-          placeholder="Your device name (e.g. Ajay's Phone)..."
-        />
-        <button id="saveDeviceNameBtn" type="button" class="import-btn secondary">Save Name</button>
-      </div>
-      <ul id="deviceList" class="device-list"></ul>
-    </div>
-
-    <div class="card">
-      <div class="section-header">
-        <h3>Up Next Queue</h3>
-        <div class="header-actions">
-          <span id="queueCount" class="queue-count">0 queued</span>
-          <button id="clearQueueBtn" class="mini-btn" disabled>Clear</button>
-        </div>
-      </div>
-      <ul id="queueList" class="track-list"></ul>
-    </div>
-
-    <div class="card">
-      <div class="section-header">
-        <h3>Shared Playlist</h3>
-        <label class="upload-label" for="fileInput">+ Upload Audio</label>
-        <input id="fileInput" type="file" accept="audio/*" />
-      </div>
-      <div class="import-box">
-        <div class="import-row">
+        <div class="search-row">
           <input
             id="importInput"
-            class="import-input"
+            class="text-input"
             type="text"
-            placeholder="Paste URL or search song..."
+            placeholder="Search local songs, online, or paste URL..."
           />
-          <button id="importUrlBtn" type="button" class="import-btn">Import URL</button>
-          <button id="searchSongBtn" type="button" class="import-btn secondary">Search</button>
+          <button id="searchSongBtn" type="button" class="secondary">Search Online</button>
+          <button id="importUrlBtn" type="button">Import URL</button>
         </div>
         <div id="importStatus" class="import-status"></div>
+        <div id="uploadStatus" class="upload-status"></div>
         <ul id="searchResults" class="search-results"></ul>
       </div>
-      <div id="uploadStatus" class="upload-status"></div>
-      <ul id="trackList" class="track-list"></ul>
-    </div>
 
-    <footer class="brand-footer">
-      <a
-        class="built-by-pill"
-        href="https://apcreationz.vercel.app"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Built by apcreationz"
-      >
-        <span class="built-by-dot" aria-hidden="true"></span>
-        <span>Built by</span>
-        <span class="built-by-name">apcreationz</span>
-        <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-          <polyline points="15 3 21 3 21 9" />
-          <line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
-      </a>
-    </footer>
+      <div class="card">
+        <div class="section-header">
+          <h3 id="homeLocalTitle">Local Songs</h3>
+          <span id="homeLocalCount" class="queue-count">0 songs</span>
+        </div>
+        <ul id="homeTrackList" class="track-list"></ul>
+      </div>
+
+      <footer class="brand-footer">
+        <a
+          class="built-by-pill"
+          href="https://apcreationz.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Built by apcreationz"
+        >
+          <span class="built-by-dot" aria-hidden="true"></span>
+          <span>Built by</span>
+          <span class="built-by-name">apcreationz</span>
+          <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </footer>
+    </section>
+
+    <!-- TAB 2: LIBRARY (All Songs & Liked Songs) -->
+    <section id="tab-library" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="section-header">
+          <h2>Library</h2>
+          <span id="libraryCount" class="queue-count">0 songs</span>
+        </div>
+        <div class="chip-row">
+          <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
+          <button id="filterLikedBtn" type="button" class="filter-chip">♥ Liked (<span id="likedCount">0</span>)</button>
+        </div>
+        <ul id="trackList" class="track-list"></ul>
+      </div>
+    </section>
+
+    <!-- TAB 3: STORAGE (Space Used, Size, Duration & Delete) -->
+    <section id="tab-storage" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="section-header">
+          <h2>Storage</h2>
+          <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+        </div>
+        <div class="storage-summary">
+          <div>
+            <div id="storageTotalText" class="storage-total">0.0 MB</div>
+            <div id="storageCountText" class="storage-sub">0 songs stored on host</div>
+          </div>
+          <label class="upload-label" for="fileInput">+ Add</label>
+        </div>
+        <ul id="storageList" class="track-list"></ul>
+      </div>
+    </section>
+
+    <!-- TAB 4: BEATSYNC (LAN Party Sync, Queue & Devices) -->
+    <section id="tab-beatsync" class="tab-panel" role="tabpanel">
+      <div class="card wifi-guide">
+        <span>Keep all devices on the <strong>same Wi-Fi or hotspot</strong>.</span>
+        <button id="bsInviteBtn" type="button" class="invite-btn">Host / Invite QR</button>
+      </div>
+
+      <div class="card now-playing">
+        <div id="trackTitle" class="track-title">No track selected</div>
+        <div class="player-meta-row">
+          <span id="syncStatus" class="sync-status">Ready</span>
+          <span id="readyCount" class="ready-pill">0 / 1 Ready</span>
+        </div>
+
+        <div id="readyActionRow" class="ready-action-row hidden">
+          <button id="readyBtn" type="button" class="ready-btn" disabled>Loading...</button>
+        </div>
+
+        <div class="progress-wrap">
+          <span id="currentTime">0:00</span>
+          <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" />
+          <span id="durationTime">0:00</span>
+        </div>
+
+        <div class="controls">
+          <button id="playBtn" type="button">Play</button>
+          <button id="pauseBtn" type="button" class="secondary">Pause</button>
+          <button id="nextBtn" type="button" class="secondary" disabled title="Next queued song">Next ⏭</button>
+          <button id="localStopBtn" type="button" class="secondary" title="Stop audio on this device only">Stop Local</button>
+          <button id="syncNowBtn" type="button" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
+        </div>
+
+        <details id="syncDrawer" class="sync-drawer">
+          <summary>Sync Tuning</summary>
+          <div class="drawer-body">
+            <div class="latency-wrap">
+              <label for="latencySlider">Latency Offset</label>
+              <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
+              <span id="latencyValue">0ms</span>
+            </div>
+            <div class="latency-scale">
+              <span>◄ −100ms Earlier</span>
+              <span>0ms</span>
+              <span>Later +100ms ►</span>
+            </div>
+            <div class="nudge-row">
+              <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
+              <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
+              <button type="button" class="mini-btn" id="latencyResetBtn">Reset</button>
+              <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
+              <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
+            </div>
+            <div id="latencyGuideText" class="tuning-meta">Neutral — using network clock sync.</div>
+            <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3>Up Next Queue</h3>
+          <div class="header-actions">
+            <span id="queueCount" class="queue-count">0 queued</span>
+            <button id="clearQueueBtn" type="button" class="mini-btn" disabled>Clear</button>
+          </div>
+        </div>
+        <ul id="queueList" class="track-list"></ul>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3>Devices &amp; Volume</h3>
+          <span id="devicesHeaderCount" class="queue-count">1 online</span>
+        </div>
+        <div class="device-name-bar">
+          <input
+            id="myDeviceNameInput"
+            class="text-input"
+            type="text"
+            maxlength="24"
+            placeholder="Your device name (e.g. Ajay's Phone)..."
+          />
+          <button id="saveDeviceNameBtn" type="button" class="secondary">Save</button>
+        </div>
+        <ul id="deviceList" class="device-list"></ul>
+      </div>
+    </section>
   </div>
+
+  <!-- Persistent Mini-Player Dock -->
+  <div id="miniPlayer" class="mini-player-dock" aria-label="Now Playing mini player">
+    <div class="mini-progress-track">
+      <div id="miniProgressFill" class="mini-progress-fill"></div>
+    </div>
+    <div class="mini-player-inner">
+      <img src="/static/logo.png" alt="Track art" class="mini-art" />
+      <div id="miniPlayerMeta" class="mini-meta" title="Open BeatSync player">
+        <div id="miniTrackTitle" class="mini-title">No track selected</div>
+        <div id="miniTrackStatus" class="mini-status">Ready</div>
+      </div>
+      <div class="mini-controls">
+        <button id="miniPlayPauseBtn" type="button" class="mini-btn" aria-label="Play or pause">Play</button>
+        <button id="miniNextBtn" type="button" class="mini-btn" disabled aria-label="Next track">⏭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Tab Bottom Navigation -->
+  <nav class="bottom-nav" role="tablist" aria-label="Main navigation">
+    <button type="button" class="nav-item active" data-tab="home" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" /></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="library" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="M10 19.5V5a2 2 0 0 1 2-2h2v16.5" /><path d="m16 5 4 14.5" /></svg>
+      <span>Library</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="storage" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" /><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" /></svg>
+      <span>Storage</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="beatsync" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5" /><path d="M8.5 8.5a5 5 0 0 0 0 7" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M5.5 5.5a9 9 0 0 0 0 13" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></svg>
+      <span>BeatSync</span>
+    </button>
+  </nav>
 
   <script>
     const THEME_KEY = "syncwave_theme";
+    const LIKED_KEY = "syncwave_liked_tracks";
+    const DURATION_CACHE_KEY = "syncwave_duration_cache";
     const themeToggleBtn = document.getElementById("themeToggleBtn");
 
     function applyTheme(theme) {
@@ -934,15 +1170,11 @@
       document.documentElement.setAttribute("data-theme", next);
       themeToggleBtn.textContent = next === "dark" ? "☀️" : "🌙";
       themeToggleBtn.title = next === "dark" ? "Switch to light mode" : "Switch to dark mode";
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch (e) {}
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
     }
 
     let initialTheme = "light";
-    try {
-      initialTheme = localStorage.getItem(THEME_KEY) || "light";
-    } catch (e) {}
+    try { initialTheme = localStorage.getItem(THEME_KEY) || "light"; } catch (e) {}
     applyTheme(initialTheme);
 
     themeToggleBtn.addEventListener("click", () => {
@@ -950,6 +1182,90 @@
       applyTheme(cur === "dark" ? "light" : "dark");
     });
 
+    // Tab navigation
+    const navButtons = document.querySelectorAll(".nav-item[data-tab]");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    function switchTab(tabName) {
+      navButtons.forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      tabPanels.forEach((panel) => {
+        panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+      });
+      if (tabName === "storage") {
+        probeTrackSizes();
+        renderStorage();
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    navButtons.forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Liked songs & metadata caches
+    let likedUrls = new Set();
+    try {
+      const raw = JSON.parse(localStorage.getItem(LIKED_KEY) || "[]");
+      if (Array.isArray(raw)) likedUrls = new Set(raw);
+    } catch (e) {}
+    let libraryFilter = "all";
+    const trackSizeCache = {};
+    let trackDurationCache = {};
+    try {
+      const rawDur = JSON.parse(localStorage.getItem(DURATION_CACHE_KEY) || "{}");
+      if (rawDur && typeof rawDur === "object") trackDurationCache = rawDur;
+    } catch (e) {}
+
+    function saveLiked() {
+      try { localStorage.setItem(LIKED_KEY, JSON.stringify([...likedUrls])); } catch (e) {}
+    }
+
+    function toggleLike(url) {
+      if (likedUrls.has(url)) likedUrls.delete(url);
+      else likedUrls.add(url);
+      saveLiked();
+      renderAllTrackViews();
+    }
+
+    function formatMB(bytes) {
+      if (typeof bytes !== "number" || !isFinite(bytes) || bytes < 0) return "--";
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function cacheDuration(url, sec) {
+      if (!url || typeof sec !== "number" || !isFinite(sec) || sec <= 0) return;
+      trackDurationCache[url] = sec;
+      try { localStorage.setItem(DURATION_CACHE_KEY, JSON.stringify(trackDurationCache)); } catch (e) {}
+    }
+
+    let sizeProbeInFlight = false;
+    async function probeTrackSizes() {
+      if (sizeProbeInFlight) return;
+      sizeProbeInFlight = true;
+      try {
+        for (const t of cachedTracks) {
+          if (typeof t.size_bytes === "number" && isFinite(t.size_bytes)) {
+            trackSizeCache[t.url] = t.size_bytes;
+            continue;
+          }
+          if (typeof trackSizeCache[t.url] === "number") continue;
+          try {
+            const res = await fetch(t.url, { method: "HEAD" });
+            const len = parseInt(res.headers.get("Content-Length") || "", 10);
+            if (isFinite(len) && len >= 0) {
+              trackSizeCache[t.url] = len;
+            }
+          } catch (e) {}
+        }
+      } finally {
+        sizeProbeInFlight = false;
+        renderStorage();
+      }
+    }
+
+    // DOM refs
     const connDot = document.getElementById("connDot");
     const clientCountEl = document.getElementById("clientCount");
     const readyCountEl = document.getElementById("readyCount");
@@ -968,10 +1284,6 @@
     const localStopBtn = document.getElementById("localStopBtn");
     const nextBtn = document.getElementById("nextBtn");
     const syncNowBtn = document.getElementById("syncNowBtn");
-    const deviceListEl = document.getElementById("deviceList");
-    const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
-    const myDeviceNameInput = document.getElementById("myDeviceNameInput");
-    const saveDeviceNameBtn = document.getElementById("saveDeviceNameBtn");
     const latencySlider = document.getElementById("latencySlider");
     const latencyValueEl = document.getElementById("latencyValue");
     const latencyResetBtn = document.getElementById("latencyResetBtn");
@@ -980,7 +1292,22 @@
     const queueListEl = document.getElementById("queueList");
     const queueCountEl = document.getElementById("queueCount");
     const clearQueueBtn = document.getElementById("clearQueueBtn");
+    const deviceListEl = document.getElementById("deviceList");
+    const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
+    const myDeviceNameInput = document.getElementById("myDeviceNameInput");
+    const saveDeviceNameBtn = document.getElementById("saveDeviceNameBtn");
+    const homeTrackListEl = document.getElementById("homeTrackList");
+    const homeLocalTitleEl = document.getElementById("homeLocalTitle");
+    const homeLocalCountEl = document.getElementById("homeLocalCount");
     const trackListEl = document.getElementById("trackList");
+    const libraryCountEl = document.getElementById("libraryCount");
+    const likedCountEl = document.getElementById("likedCount");
+    const filterAllBtn = document.getElementById("filterAllBtn");
+    const filterLikedBtn = document.getElementById("filterLikedBtn");
+    const storageListEl = document.getElementById("storageList");
+    const storageTotalTextEl = document.getElementById("storageTotalText");
+    const storageCountTextEl = document.getElementById("storageCountText");
+    const refreshStorageBtn = document.getElementById("refreshStorageBtn");
     const fileInput = document.getElementById("fileInput");
     const uploadStatusEl = document.getElementById("uploadStatus");
     const importInput = document.getElementById("importInput");
@@ -989,14 +1316,40 @@
     const importStatusEl = document.getElementById("importStatus");
     const searchResultsEl = document.getElementById("searchResults");
     const inviteBtn = document.getElementById("inviteBtn");
+    const bsInviteBtn = document.getElementById("bsInviteBtn");
     const inviteModal = document.getElementById("inviteModal");
     const closeInviteBtn = document.getElementById("closeInviteBtn");
     const inviteQrImg = document.getElementById("inviteQrImg");
     const inviteUrlTextEl = document.getElementById("inviteUrlText");
     const copyInviteBtn = document.getElementById("copyInviteBtn");
+    const miniPlayerMetaEl = document.getElementById("miniPlayerMeta");
+    const miniTrackTitleEl = document.getElementById("miniTrackTitle");
+    const miniTrackStatusEl = document.getElementById("miniTrackStatus");
+    const miniPlayPauseBtn = document.getElementById("miniPlayPauseBtn");
+    const miniNextBtn = document.getElementById("miniNextBtn");
+    const miniProgressFillEl = document.getElementById("miniProgressFill");
 
+    miniPlayerMetaEl.addEventListener("click", () => switchTab("beatsync"));
+
+    filterAllBtn.addEventListener("click", () => {
+      libraryFilter = "all";
+      filterAllBtn.classList.add("active");
+      filterLikedBtn.classList.remove("active");
+      renderTracks();
+    });
+    filterLikedBtn.addEventListener("click", () => {
+      libraryFilter = "liked";
+      filterLikedBtn.classList.add("active");
+      filterAllBtn.classList.remove("active");
+      renderTracks();
+    });
+    refreshStorageBtn.addEventListener("click", () => {
+      cachedTracks.forEach((t) => { delete trackSizeCache[t.url]; });
+      fetchTracks().then(probeTrackSizes);
+    });
+
+    // Invite QR modal
     let currentInviteUrl = "";
-
     async function openInviteModal() {
       inviteModal.classList.remove("hidden");
       inviteQrImg.src = `/api/qr?t=${Date.now()}`;
@@ -1012,20 +1365,13 @@
         inviteUrlTextEl.textContent = currentInviteUrl;
       }
     }
-
-    function closeInviteModal() {
-      inviteModal.classList.add("hidden");
-    }
-
+    function closeInviteModal() { inviteModal.classList.add("hidden"); }
     inviteBtn.addEventListener("click", openInviteModal);
+    bsInviteBtn.addEventListener("click", openInviteModal);
     closeInviteBtn.addEventListener("click", closeInviteModal);
-    inviteModal.addEventListener("click", (e) => {
-      if (e.target === inviteModal) closeInviteModal();
-    });
+    inviteModal.addEventListener("click", (e) => { if (e.target === inviteModal) closeInviteModal(); });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !inviteModal.classList.contains("hidden")) {
-        closeInviteModal();
-      }
+      if (e.key === "Escape" && !inviteModal.classList.contains("hidden")) closeInviteModal();
     });
     copyInviteBtn.addEventListener("click", async () => {
       const urlToCopy = currentInviteUrl || location.origin;
@@ -1041,27 +1387,21 @@
         document.body.removeChild(helper);
         copyInviteBtn.textContent = "Copied!";
       }
-      setTimeout(() => {
-        copyInviteBtn.textContent = "Copy";
-      }, 1800);
+      setTimeout(() => { copyInviteBtn.textContent = "Copy"; }, 1800);
     });
 
+    // Import & Unified Search
     let isImporting = false;
-
     function setImportStatus(text, color = "var(--muted)") {
       importStatusEl.style.color = color;
       importStatusEl.textContent = text;
     }
-
     function setImportBusy(busy) {
       isImporting = busy;
       importUrlBtn.disabled = busy;
       searchSongBtn.disabled = busy;
-      searchResultsEl.querySelectorAll("button").forEach((btn) => {
-        btn.disabled = busy;
-      });
+      searchResultsEl.querySelectorAll("button").forEach((btn) => { btn.disabled = busy; });
     }
-
     async function runImportUrl(rawUrl) {
       const url = (rawUrl || "").trim();
       if (!url) {
@@ -1070,7 +1410,7 @@
       }
       if (isImporting) return;
       setImportBusy(true);
-      setImportStatus("Downloading to local server...", "var(--green)");
+      setImportStatus("Downloading to host...", "var(--green)");
       try {
         const res = await fetch("/api/import-url", {
           method: "POST",
@@ -1078,19 +1418,17 @@
           body: JSON.stringify({ url }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
-        }
-        setImportStatus(`Added to playlist: ${data.name}`, "var(--green)");
+        if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
+        setImportStatus(`Added: ${data.name}`, "var(--green)");
         importInput.value = "";
         searchResultsEl.innerHTML = "";
+        renderHomeTracks();
       } catch (err) {
         setImportStatus(err.message || "Import failed.", "var(--amber)");
       } finally {
         setImportBusy(false);
       }
     }
-
     async function runSongSearch() {
       const query = (importInput.value || "").trim();
       if (!query) {
@@ -1100,37 +1438,32 @@
       if (isImporting) return;
       setImportBusy(true);
       searchResultsEl.innerHTML = "";
-      setImportStatus("Searching...", "var(--muted)");
+      setImportStatus("Searching online...", "var(--muted)");
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.detail || `Search failed (HTTP ${res.status})`);
-        }
+        if (!res.ok) throw new Error(data.detail || `Search failed (HTTP ${res.status})`);
         const results = data.results || [];
         if (results.length === 0) {
-          setImportStatus("No results found.", "var(--amber)");
+          setImportStatus("No online results found.", "var(--amber)");
           return;
         }
-        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — tap one to import.`, "var(--green)");
+        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — tap to import.`, "var(--green)");
         results.slice(0, 5).forEach((item) => {
           const li = document.createElement("li");
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "search-result-item";
-
           const titleSpan = document.createElement("span");
           titleSpan.className = "search-result-title";
           titleSpan.textContent = item.title || "Untitled";
           btn.appendChild(titleSpan);
-
           if (typeof item.duration === "number" && isFinite(item.duration)) {
             const durSpan = document.createElement("span");
             durSpan.className = "search-result-duration";
             durSpan.textContent = formatTime(item.duration);
             btn.appendChild(durSpan);
           }
-
           btn.addEventListener("click", () => runImportUrl(item.url));
           li.appendChild(btn);
           searchResultsEl.appendChild(li);
@@ -1141,22 +1474,19 @@
         setImportBusy(false);
       }
     }
-
     importUrlBtn.addEventListener("click", () => runImportUrl(importInput.value));
     searchSongBtn.addEventListener("click", runSongSearch);
+    importInput.addEventListener("input", () => renderHomeTracks());
     importInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const val = (importInput.value || "").trim();
-        if (val.startsWith("http://") || val.startsWith("https://")) {
-          runImportUrl(val);
-        } else {
-          runSongSearch();
-        }
+        if (val.startsWith("http://") || val.startsWith("https://")) runImportUrl(val);
+        else runSongSearch();
       }
     });
 
+    // Core Web Audio & Sync State
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-
     let ws = null;
     let audioCtx = null;
     let gainNode = null;
@@ -1175,9 +1505,7 @@
     try {
       savedCustomDeviceName = (localStorage.getItem("syncwave_device_name") || "").trim().slice(0, 24);
     } catch (e) {}
-    if (savedCustomDeviceName) {
-      myDeviceNameInput.value = savedCustomDeviceName;
-    }
+    if (savedCustomDeviceName) myDeviceNameInput.value = savedCustomDeviceName;
 
     function sendDeviceName(targetDeviceId, rawName) {
       const clean = (rawName || "").replace(/\s+/g, " ").trim().slice(0, 24);
@@ -1185,11 +1513,8 @@
         savedCustomDeviceName = clean;
         myDeviceNameInput.value = clean;
         try {
-          if (clean) {
-            localStorage.setItem("syncwave_device_name", clean);
-          } else {
-            localStorage.removeItem("syncwave_device_name");
-          }
+          if (clean) localStorage.setItem("syncwave_device_name", clean);
+          else localStorage.removeItem("syncwave_device_name");
         } catch (e) {}
       }
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1200,23 +1525,21 @@
         }));
       }
     }
-
     saveDeviceNameBtn.addEventListener("click", () => {
       sendDeviceName(myClientId, myDeviceNameInput.value);
       saveDeviceNameBtn.textContent = "Saved!";
-      setTimeout(() => { saveDeviceNameBtn.textContent = "Save Name"; }, 1200);
+      setTimeout(() => { saveDeviceNameBtn.textContent = "Save"; }, 1200);
     });
     myDeviceNameInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         sendDeviceName(myClientId, myDeviceNameInput.value);
         saveDeviceNameBtn.textContent = "Saved!";
-        setTimeout(() => { saveDeviceNameBtn.textContent = "Save Name"; }, 1200);
+        setTimeout(() => { saveDeviceNameBtn.textContent = "Save"; }, 1200);
       }
     });
+
     let syncedDevices = [];
     let syncReportTimer = null;
-
-    // Preloaded Web Audio state
     let activeBuffer = null;
     let activeBufferUrl = null;
     let pendingRawBuffer = null;
@@ -1233,7 +1556,6 @@
     let cachedTracks = [];
     let cachedQueue = [];
 
-    // Active AudioBufferSourceNode scheduling state (hardware audio clock)
     let sourceNode = null;
     let scheduledStartCtxTime = null;
     let scheduledStartOffsetSec = 0;
@@ -1242,54 +1564,34 @@
 
     try {
       const savedLatency = parseInt(localStorage.getItem("syncwave_latency_ms") || "0", 10);
-      if (isFinite(savedLatency)) {
-        latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
-      }
+      if (isFinite(savedLatency)) latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
     } catch (e) {}
 
     function updateLatencyUI() {
       const signed = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
       latencySlider.value = String(latencyOffsetMs);
       latencyValueEl.textContent = signed;
-      if (latencyOffsetMs === 0) {
-        latencyGuideTextEl.textContent = "Neutral — using network clock sync.";
-      } else if (latencyOffsetMs < 0) {
-        latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (if behind/Bluetooth).`;
-      } else {
-        latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (if ahead/early).`;
-      }
+      if (latencyOffsetMs === 0) latencyGuideTextEl.textContent = "Neutral — using network clock sync.";
+      else if (latencyOffsetMs < 0) latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (if behind/Bluetooth).`;
+      else latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (if ahead/early).`;
     }
-
     function sendSyncReport() {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(
-        JSON.stringify({
-          type: "sync_report",
-          best_rtt_ms: isFinite(bestRttMs) ? bestRttMs : null,
-          clock_offset_ms: isFinite(clockOffsetMs) ? clockOffsetMs : null,
-          latency_offset_ms: latencyOffsetMs,
-        })
-      );
+      ws.send(JSON.stringify({
+        type: "sync_report",
+        best_rtt_ms: isFinite(bestRttMs) ? bestRttMs : null,
+        clock_offset_ms: isFinite(clockOffsetMs) ? clockOffsetMs : null,
+        latency_offset_ms: latencyOffsetMs,
+      }));
     }
-
     function scheduleSyncReport() {
       if (syncReportTimer) clearTimeout(syncReportTimer);
-      syncReportTimer = setTimeout(() => {
-        syncReportTimer = null;
-        sendSyncReport();
-      }, 150);
+      syncReportTimer = setTimeout(() => { syncReportTimer = null; sendSyncReport(); }, 150);
     }
-
     updateLatencyUI();
 
-    function nowMs() {
-      return performance.timeOrigin + performance.now();
-    }
-
-    function estimatedServerNowMs() {
-      return nowMs() + clockOffsetMs;
-    }
-
+    function nowMs() { return performance.timeOrigin + performance.now(); }
+    function estimatedServerNowMs() { return nowMs() + clockOffsetMs; }
     function formatTime(sec) {
       if (!isFinite(sec) || sec < 0) return "0:00";
       const m = Math.floor(sec / 60);
@@ -1298,9 +1600,7 @@
     }
 
     function ensureAudioContext() {
-      if (!audioCtx && AudioCtx) {
-        audioCtx = new AudioCtx();
-      }
+      if (!audioCtx && AudioCtx) audioCtx = new AudioCtx();
       if (audioCtx && !gainNode) {
         gainNode = audioCtx.createGain();
         gainNode.gain.value = myMuted ? 0 : myVolume / 100;
@@ -1312,11 +1612,8 @@
     function applyLocalGain() {
       if (!gainNode || !audioCtx) return;
       const targetGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
-      try {
-        gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.015);
-      } catch (e) {
-        gainNode.gain.value = targetGain;
-      }
+      try { gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.015); }
+      catch (e) { gainNode.gain.value = targetGain; }
     }
 
     function updateLocalStopButton() {
@@ -1327,11 +1624,9 @@
     }
 
     let activeVolSliderId = null;
-
     function renderDevicesList(forceRebuild = false) {
       devicesHeaderCountEl.textContent = `${syncedDevices.length || 1} online`;
       if (!forceRebuild && activeVolSliderId !== null) {
-        // Update percentages and mute icons in place while a user drags a slider
         syncedDevices.forEach((d) => {
           const row = deviceListEl.querySelector(`[data-device-id="${d.id}"]`);
           if (!row) return;
@@ -1341,10 +1636,7 @@
           const labelEl = row.querySelector(".device-label");
           const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
           const muted = Boolean(d.muted);
-          if (labelEl) {
-            labelEl.textContent = d.label;
-            labelEl.title = d.label;
-          }
+          if (labelEl) { labelEl.textContent = d.label; labelEl.title = d.label; }
           if (pct) pct.textContent = muted ? "Mute" : `${vol}%`;
           if (muteBtn) muteBtn.textContent = muted ? "🔇" : "🔊";
           if (slider && activeVolSliderId !== d.id) slider.value = String(vol);
@@ -1354,8 +1646,7 @@
       deviceListEl.innerHTML = "";
       if (!syncedDevices.length) {
         const li = document.createElement("li");
-        li.className = "device-row";
-        li.style.color = "var(--muted)";
+        li.className = "empty-msg";
         li.textContent = "Connecting devices...";
         deviceListEl.appendChild(li);
         return;
@@ -1364,40 +1655,34 @@
         const isSelf = d.id === myClientId;
         const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
         const muted = Boolean(d.muted);
-
         const li = document.createElement("li");
         li.className = "device-row";
         li.dataset.deviceId = String(d.id);
 
         const labelWrap = document.createElement("div");
         labelWrap.className = "device-label-wrap";
-
         const label = document.createElement("span");
         label.className = "device-label";
         label.textContent = d.label;
         label.title = d.label;
         labelWrap.appendChild(label);
-
         if (isSelf) {
           const youBadge = document.createElement("span");
           youBadge.className = "you-badge";
           youBadge.textContent = "You";
           labelWrap.appendChild(youBadge);
         }
-
         const renameBtn = document.createElement("button");
         renameBtn.type = "button";
         renameBtn.className = "mini-btn rename-btn";
         renameBtn.textContent = "✎";
         renameBtn.title = `Rename ${d.label}`;
-        renameBtn.setAttribute("aria-label", `Rename ${d.label}`);
         renameBtn.addEventListener("click", () => {
           const next = prompt(`Enter name for ${d.label}:`, d.label);
           if (next === null) return;
           sendDeviceName(d.id, next);
         });
         labelWrap.appendChild(renameBtn);
-
         li.appendChild(labelWrap);
 
         const slider = document.createElement("input");
@@ -1415,29 +1700,17 @@
 
         slider.addEventListener("pointerdown", () => { activeVolSliderId = d.id; });
         const endVolDrag = () => {
-          if (activeVolSliderId === d.id) {
-            activeVolSliderId = null;
-            renderDevicesList(true);
-          }
+          if (activeVolSliderId === d.id) { activeVolSliderId = null; renderDevicesList(true); }
         };
         slider.addEventListener("change", endVolDrag);
         slider.addEventListener("pointerup", endVolDrag);
         slider.addEventListener("blur", endVolDrag);
-
         slider.addEventListener("input", () => {
           const nextVol = parseInt(slider.value, 10) || 0;
           pct.textContent = muted ? "Mute" : `${nextVol}%`;
-          if (isSelf) {
-            myVolume = nextVol;
-            applyLocalGain();
-          }
+          if (isSelf) { myVolume = nextVol; applyLocalGain(); }
           if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({
-              type: "set_device_volume",
-              target_device_id: d.id,
-              volume: nextVol,
-              muted,
-            }));
+            ws.send(JSON.stringify({ type: "set_device_volume", target_device_id: d.id, volume: nextVol, muted }));
           }
         });
         li.appendChild(slider);
@@ -1450,10 +1723,7 @@
         muteBtn.title = muted ? `Unmute ${d.label}` : `Mute ${d.label}`;
         muteBtn.addEventListener("click", () => {
           const nextMuted = !muted;
-          if (isSelf) {
-            myMuted = nextMuted;
-            applyLocalGain();
-          }
+          if (isSelf) { myMuted = nextMuted; applyLocalGain(); }
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: "set_device_volume",
@@ -1464,7 +1734,6 @@
           }
         });
         li.appendChild(muteBtn);
-
         deviceListEl.appendChild(li);
       });
     }
@@ -1472,9 +1741,7 @@
     async function unlockAudio() {
       const ctx = ensureAudioContext();
       if (!ctx) return;
-      if (ctx.state === "suspended") {
-        await ctx.resume().catch(() => {});
-      }
+      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
       try {
         const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
         const src = ctx.createBufferSource();
@@ -1484,7 +1751,6 @@
       } catch (e) {}
       audioUnlocked = true;
       unlockBanner.classList.add("hidden");
-
       if (pendingRawBuffer && pendingRawUrl && roomState && roomState.track_url === pendingRawUrl) {
         await decodePendingBuffer(pendingRawUrl, pendingRawBuffer);
       }
@@ -1495,12 +1761,8 @@
         const prev = sourceNode;
         sourceNode = null;
         prev.onended = null;
-        try {
-          prev.stop();
-        } catch (e) {}
-        try {
-          prev.disconnect();
-        } catch (e) {}
+        try { prev.stop(); } catch (e) {}
+        try { prev.disconnect(); } catch (e) {}
       }
       scheduledStartCtxTime = null;
       isSourcePlaying = false;
@@ -1509,26 +1771,15 @@
     function getCurrentPlaybackPositionSec() {
       if (!activeBuffer) return roomState ? roomState.anchor_position_sec : 0;
       if (isSourcePlaying && scheduledStartCtxTime !== null && audioCtx) {
-        if (audioCtx.currentTime < scheduledStartCtxTime) {
-          return scheduledStartOffsetSec;
-        }
-        return Math.min(
-          activeBuffer.duration,
-          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
-        );
+        if (audioCtx.currentTime < scheduledStartCtxTime) return scheduledStartOffsetSec;
+        return Math.min(activeBuffer.duration, scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime));
       }
       return roomState ? roomState.anchor_position_sec : 0;
     }
 
     function clearAutoReadyCountdown() {
-      if (autoReadyTimer) {
-        clearTimeout(autoReadyTimer);
-        autoReadyTimer = null;
-      }
-      if (autoReadyTickTimer) {
-        clearInterval(autoReadyTickTimer);
-        autoReadyTickTimer = null;
-      }
+      if (autoReadyTimer) { clearTimeout(autoReadyTimer); autoReadyTimer = null; }
+      if (autoReadyTickTimer) { clearInterval(autoReadyTickTimer); autoReadyTickTimer = null; }
       autoReadyRemainingSec = 0;
     }
 
@@ -1537,12 +1788,12 @@
       if (!trackUrl || reportedReadyUrl === trackUrl || (roomState && roomState.is_playing)) return;
       autoReadyRemainingSec = Math.max(1, Math.round(seconds));
       updateReadyControls();
-      syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+      setSyncStatus(`Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`);
       autoReadyTickTimer = setInterval(() => {
         autoReadyRemainingSec = Math.max(0, autoReadyRemainingSec - 1);
         updateReadyControls();
         if (autoReadyRemainingSec > 0 && reportedReadyUrl !== trackUrl && (!roomState || !roomState.is_playing)) {
-          syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+          setSyncStatus(`Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`);
         }
       }, 1000);
       autoReadyTimer = setTimeout(() => {
@@ -1551,6 +1802,11 @@
           sendClientReady(trackUrl, true);
         }
       }, autoReadyRemainingSec * 1000);
+    }
+
+    function setSyncStatus(text) {
+      syncStatusEl.textContent = text;
+      miniTrackStatusEl.textContent = text;
     }
 
     function sendClientReady(trackUrl, ready) {
@@ -1562,28 +1818,40 @@
       updateReadyControls();
     }
 
+    function updateMiniPlayerControls() {
+      const hasTrack = Boolean(roomState && roomState.track_url);
+      const isPlaying = Boolean(roomState && roomState.is_playing && !localStopped);
+      miniNextBtn.disabled = cachedQueue.length === 0;
+      if (!hasTrack) {
+        miniPlayPauseBtn.disabled = true;
+        miniPlayPauseBtn.textContent = "Play";
+      } else if (isPlaying) {
+        miniPlayPauseBtn.disabled = false;
+        miniPlayPauseBtn.textContent = "Pause";
+      } else {
+        const allReady = lastTotalCount > 0 && lastReadyCount >= lastTotalCount;
+        miniPlayPauseBtn.disabled = !allReady && !(roomState && roomState.is_playing && localStopped);
+        miniPlayPauseBtn.textContent = "Play";
+      }
+    }
+
     function updateReadyControls() {
       const hasTrack = Boolean(roomState && roomState.track_url);
       const isPlaying = Boolean(roomState && roomState.is_playing);
       const allReady = lastTotalCount > 0 && lastReadyCount >= lastTotalCount;
       readyCountEl.classList.toggle("all-ready", hasTrack && allReady);
 
-      // Gate Play button until all connected devices report ready (allow resuming locally when stopped)
-      if (!hasTrack) {
-        playBtn.disabled = true;
-      } else if (isPlaying && localStopped) {
-        playBtn.disabled = false;
-      } else if (!isPlaying) {
-        playBtn.disabled = !allReady;
-      } else {
-        playBtn.disabled = false;
-      }
+      if (!hasTrack) playBtn.disabled = true;
+      else if (isPlaying && localStopped) playBtn.disabled = false;
+      else if (!isPlaying) playBtn.disabled = !allReady;
+      else playBtn.disabled = false;
+
+      updateMiniPlayerControls();
 
       if (!hasTrack || isPlaying) {
         readyActionRowEl.classList.add("hidden");
         return;
       }
-
       readyActionRowEl.classList.remove("hidden");
       const isLoaded = activeBufferUrl === roomState.track_url && Boolean(activeBuffer);
       const isMarkedReady = reportedReadyUrl === roomState.track_url;
@@ -1599,9 +1867,7 @@
       } else {
         readyBtn.disabled = false;
         readyBtn.className = "ready-btn";
-        readyBtn.textContent = autoReadyRemainingSec > 0
-          ? `Ready (${autoReadyRemainingSec}s)`
-          : "Ready";
+        readyBtn.textContent = autoReadyRemainingSec > 0 ? `Ready (${autoReadyRemainingSec}s)` : "Ready";
       }
     }
 
@@ -1623,19 +1889,16 @@
         ws.send(JSON.stringify({ type: "ping", client_send_ms: nowMs() }));
       }
     }
-
     function burstCalibrateClock() {
       bestRttMs = Infinity;
-      for (let i = 0; i < 10; i++) {
-        setTimeout(sendPing, i * 35);
-      }
+      for (let i = 0; i < 10; i++) setTimeout(sendPing, i * 35);
     }
 
     async function decodePendingBuffer(url, arrayBuf) {
       const ctx = ensureAudioContext();
       if (!ctx) return false;
       try {
-        syncStatusEl.textContent = "Decoding track...";
+        setSyncStatus("Decoding track...");
         const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
         if (roomState && roomState.track_url !== url) return false;
 
@@ -1645,38 +1908,28 @@
         pendingRawUrl = null;
         loadingUrl = null;
 
+        cacheDuration(url, decoded.duration);
         seekBar.max = decoded.duration;
         durationTimeEl.textContent = formatTime(decoded.duration);
 
-        // For auto-play queue transitions (or joining an already playing track),
-        // automatically report ready immediately.
-        // For manual track selections, show Ready with a 5s auto-ready countdown
-        // so playback starts automatically even if a user forgets to tap Ready.
         const shouldAutoReadyNow = autoPlayMode || Boolean(roomState && roomState.is_playing);
         if (shouldAutoReadyNow) {
           sendClientReady(url, true);
         } else {
           reportedReadyUrl = null;
-          if (autoReadyAfterSec > 0) {
-            startAutoReadyCountdown(url, autoReadyAfterSec);
-          } else {
-            syncStatusEl.textContent = "Loaded — tap Ready";
-          }
+          if (autoReadyAfterSec > 0) startAutoReadyCountdown(url, autoReadyAfterSec);
+          else setSyncStatus("Loaded — tap Ready");
         }
         updateReadyControls();
-        renderTracks();
+        renderAllTrackViews();
 
-        if (roomState && roomState.track_url === url) {
-          applyRoomState(roomState);
-        }
+        if (roomState && roomState.track_url === url) applyRoomState(roomState);
         return true;
       } catch (e) {
         pendingRawBuffer = arrayBuf;
         pendingRawUrl = url;
         loadingUrl = null;
-        syncStatusEl.textContent = audioUnlocked
-          ? "Failed to decode audio file"
-          : "Tap 'Join Sync Session' to load audio";
+        setSyncStatus(audioUnlocked ? "Failed to decode audio file" : "Tap 'Join Sync Session' to load audio");
         sendClientReady(url, false);
         return false;
       }
@@ -1695,21 +1948,19 @@
         durationTimeEl.textContent = "0:00";
         currentTimeEl.textContent = "0:00";
         seekBar.value = 0;
+        miniProgressFillEl.style.width = "0%";
         return;
       }
 
       if (activeBufferUrl === url && activeBuffer) {
         if (autoPlayMode || Boolean(roomState && roomState.is_playing)) {
-          if (reportedReadyUrl !== url) {
-            sendClientReady(url, true);
-          }
+          if (reportedReadyUrl !== url) sendClientReady(url, true);
         } else if (autoReadyAfterSec > 0 && reportedReadyUrl !== url) {
           startAutoReadyCountdown(url, autoReadyAfterSec);
         }
         updateReadyControls();
         return;
       }
-
       if (loadingUrl === url) return;
 
       clearAutoReadyCountdown();
@@ -1720,7 +1971,7 @@
       pendingRawUrl = null;
       loadingUrl = url;
       sendClientReady(url, false);
-      syncStatusEl.textContent = autoPlayMode ? "Auto-loading next track..." : "Downloading track...";
+      setSyncStatus(autoPlayMode ? "Auto-loading next track..." : "Downloading track...");
       updateReadyControls();
 
       try {
@@ -1732,7 +1983,7 @@
       } catch (e) {
         if (loadingUrl === url) {
           loadingUrl = null;
-          syncStatusEl.textContent = "Error downloading track";
+          setSyncStatus("Error downloading track");
           sendClientReady(url, false);
         }
       }
@@ -1754,32 +2005,24 @@
         burstCalibrateClock();
         scheduleSyncReport();
       };
-
       ws.onclose = () => {
         connDot.classList.remove("connected");
         reportedReadyUrl = null;
         setTimeout(connectWS, 1500);
       };
-
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;
-          if (savedCustomDeviceName) {
-            sendDeviceName(myClientId, savedCustomDeviceName);
-          }
+          if (savedCustomDeviceName) sendDeviceName(myClientId, savedCustomDeviceName);
           renderDevicesList();
         } else if (msg.type === "sync_summary") {
           syncedDevices = Array.isArray(msg.devices) ? msg.devices : [];
           const self = syncedDevices.find((d) => d.id === myClientId);
           if (self) {
             myClientLabel = self.label;
-            if (
-              document.activeElement !== myDeviceNameInput &&
-              self.label &&
-              self.label !== `Device #${myClientId}`
-            ) {
+            if (document.activeElement !== myDeviceNameInput && self.label && self.label !== `Device #${myClientId}`) {
               myDeviceNameInput.value = self.label;
               savedCustomDeviceName = self.label;
               try { localStorage.setItem("syncwave_device_name", self.label); } catch (e) {}
@@ -1807,22 +2050,16 @@
           if (syncMetricsEl) {
             syncMetricsEl.textContent = `Best RTT: ${bestRttMs.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
           }
-
           if (
-            improved &&
-            awaitingRecalibrateApply &&
-            roomState &&
-            roomState.is_playing &&
-            audioUnlocked &&
-            audioCtx &&
-            scheduledStartCtxTime !== null &&
+            improved && awaitingRecalibrateApply && roomState && roomState.is_playing &&
+            audioUnlocked && audioCtx && scheduledStartCtxTime !== null &&
             audioCtx.currentTime < scheduledStartCtxTime - 0.15
           ) {
             applyRoomState(roomState);
           }
         } else if (msg.type === "recalibrate") {
           awaitingRecalibrateApply = true;
-          syncStatusEl.textContent = "Recalibrating clocks...";
+          setSyncStatus("Recalibrating clocks...");
           burstCalibrateClock();
         } else if (msg.type === "load_track") {
           clearAutoReadyCountdown();
@@ -1831,13 +2068,15 @@
             ? msg.auto_ready_after_sec
             : (autoPlayMode ? 0 : 5);
           if (msg.track_url) {
-            trackTitleEl.textContent = msg.track_name || "Loading track...";
+            const title = msg.track_name || "Loading track...";
+            trackTitleEl.textContent = title;
+            miniTrackTitleEl.textContent = title;
             reportedReadyUrl = null;
             preloadTrack(msg.track_url);
           }
           updateReadyControls();
         } else if (msg.type === "waiting_ready") {
-          syncStatusEl.textContent = `Waiting for devices (${msg.ready_count} / ${msg.total_count} Ready)`;
+          setSyncStatus(`Waiting (${msg.ready_count} / ${msg.total_count} Ready)`);
         } else if (msg.type === "state") {
           roomState = msg;
           if (msg.is_playing) {
@@ -1851,39 +2090,40 @@
           }
           updateRoomCounts(msg);
           applyRoomState(msg);
-          renderTracks();
+          renderAllTrackViews();
           updateReadyControls();
         } else if (msg.type === "clients") {
           updateRoomCounts(msg);
         } else if (msg.type === "queue_updated") {
           cachedQueue = msg.queue || [];
           renderQueue();
-          renderTracks();
+          renderAllTrackViews();
+          updateMiniPlayerControls();
         } else if (msg.type === "tracks_updated") {
-          cachedTracks = msg.tracks;
-          renderTracks();
+          cachedTracks = msg.tracks || [];
+          renderAllTrackViews();
+          probeTrackSizes();
         }
       };
     }
 
     function applyRoomState(state) {
-      trackTitleEl.textContent = state.track_name || "No track selected";
+      const title = state.track_name || "No track selected";
+      trackTitleEl.textContent = title;
+      miniTrackTitleEl.textContent = title;
 
       if (!state.track_url) {
         preloadTrack(null);
-        syncStatusEl.textContent = "No track selected";
+        setSyncStatus("No track selected");
         return;
       }
-
       if (activeBufferUrl !== state.track_url || !activeBuffer) {
         preloadTrack(state.track_url);
         return;
       }
-
       if (reportedReadyUrl !== state.track_url && (autoPlayMode || state.is_playing)) {
         sendClientReady(state.track_url, true);
       }
-
       seekBar.max = activeBuffer.duration;
       durationTimeEl.textContent = formatTime(activeBuffer.duration);
 
@@ -1895,17 +2135,18 @@
         if (!isSeeking) {
           seekBar.value = pausedPos;
           currentTimeEl.textContent = formatTime(pausedPos);
+          miniProgressFillEl.style.width = `${activeBuffer.duration > 0 ? (pausedPos / activeBuffer.duration) * 100 : 0}%`;
         }
         if (autoReadyRemainingSec > 0 && reportedReadyUrl !== state.track_url) {
-          syncStatusEl.textContent = `Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`;
+          setSyncStatus(`Auto-ready in ${autoReadyRemainingSec}s (tap Ready to start faster)`);
         } else if (state.auto_play_pending && reportedReadyUrl === state.track_url) {
-          syncStatusEl.textContent = `Waiting for all devices (${lastReadyCount} / ${lastTotalCount} Ready)...`;
+          setSyncStatus(`Waiting (${lastReadyCount} / ${lastTotalCount} Ready)...`);
         } else if (reportedReadyUrl !== state.track_url) {
-          syncStatusEl.textContent = "Loaded — tap Ready";
+          setSyncStatus("Loaded — tap Ready");
         } else if (lastReadyCount < lastTotalCount) {
-          syncStatusEl.textContent = `Waiting for others (${lastReadyCount} / ${lastTotalCount} Ready)`;
+          setSyncStatus(`Waiting (${lastReadyCount} / ${lastTotalCount} Ready)`);
         } else {
-          syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "All ready — press Play";
+          setSyncStatus(state.force_sync ? "Force Synced (Paused)" : "All ready — press Play");
         }
         updateReadyControls();
         return;
@@ -1913,22 +2154,20 @@
 
       if (!audioUnlocked) {
         stopCurrentSource();
-        syncStatusEl.textContent = "Playing — tap 'Join Sync Session'";
+        setSyncStatus("Playing — tap 'Join Sync Session'");
+        updateReadyControls();
         return;
       }
-
       if (localStopped) {
         stopCurrentSource();
-        syncStatusEl.textContent = "Stopped on this device";
+        setSyncStatus("Stopped on this device");
+        updateReadyControls();
         return;
       }
 
       const ctx = ensureAudioContext();
       if (!ctx) return;
-      if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
-
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       stopCurrentSource();
 
       const srvNow = estimatedServerNowMs();
@@ -1937,7 +2176,6 @@
 
       let startCtxTime;
       let offsetSeconds;
-
       if (delaySeconds > 0) {
         startCtxTime = ctx.currentTime + delaySeconds;
         offsetSeconds = Math.max(0, state.anchor_position_sec);
@@ -1950,7 +2188,8 @@
         scheduledStartOffsetSec = activeBuffer.duration;
         seekBar.value = activeBuffer.duration;
         currentTimeEl.textContent = formatTime(activeBuffer.duration);
-        syncStatusEl.textContent = "Track finished";
+        miniProgressFillEl.style.width = "100%";
+        setSyncStatus("Track finished");
         return;
       }
 
@@ -1973,108 +2212,94 @@
           scheduledStartCtxTime = null;
           isSourcePlaying = false;
           awaitingRecalibrateApply = false;
-          syncStatusEl.textContent = cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished";
+          setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
           if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
             ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
           }
         }
       };
-
       updatePlaybackUI();
     }
 
     function updatePlaybackUI() {
-      if (!activeBuffer || !roomState || !roomState.is_playing || !isSourcePlaying || !audioCtx || scheduledStartCtxTime === null) {
-        return;
-      }
-
+      if (!activeBuffer || !roomState || !roomState.is_playing || !isSourcePlaying || !audioCtx || scheduledStartCtxTime === null) return;
       const remainingSec = scheduledStartCtxTime - audioCtx.currentTime;
       if (remainingSec > 0) {
         const prefix = roomState.force_sync ? "Re-syncing in" : "Starting in";
-        syncStatusEl.textContent = `${prefix} ${remainingSec.toFixed(1)}s...`;
+        setSyncStatus(`${prefix} ${remainingSec.toFixed(1)}s...`);
         if (!isSeeking) {
           seekBar.value = scheduledStartOffsetSec;
           currentTimeEl.textContent = formatTime(scheduledStartOffsetSec);
+          miniProgressFillEl.style.width = `${activeBuffer.duration > 0 ? (scheduledStartOffsetSec / activeBuffer.duration) * 100 : 0}%`;
         }
       } else {
         awaitingRecalibrateApply = false;
-        const pos = Math.min(
-          activeBuffer.duration,
-          scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
-        );
-        syncStatusEl.textContent = roomState.force_sync ? "Force Synced" : "Synced";
+        const pos = Math.min(activeBuffer.duration, scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime));
+        setSyncStatus(roomState.force_sync ? "Force Synced" : "Synced");
         if (!isSeeking) {
           seekBar.value = pos;
           currentTimeEl.textContent = formatTime(pos);
+          miniProgressFillEl.style.width = `${activeBuffer.duration > 0 ? (pos / activeBuffer.duration) * 100 : 0}%`;
         }
       }
     }
-
     setInterval(updatePlaybackUI, 80);
 
     readyBtn.addEventListener("click", async () => {
-      if (!audioUnlocked) {
-        await unlockAudio();
-      }
+      if (!audioUnlocked) await unlockAudio();
       if (roomState && roomState.track_url && activeBufferUrl === roomState.track_url && activeBuffer) {
         sendClientReady(roomState.track_url, true);
-        if (lastReadyCount + 1 >= lastTotalCount) {
-          syncStatusEl.textContent = "All ready — press Play";
-        } else {
-          syncStatusEl.textContent = "Marked Ready — waiting for others";
-        }
+        if (lastReadyCount + 1 >= lastTotalCount) setSyncStatus("All ready — starting...");
+        else setSyncStatus("Marked Ready — waiting for others");
       }
     });
 
-    playBtn.addEventListener("click", async () => {
-      if (!audioUnlocked) {
-        await unlockAudio();
-      }
+    async function handlePlayClick() {
+      if (!audioUnlocked) await unlockAudio();
       if (localStopped) {
         localStopped = false;
         updateLocalStopButton();
-        if (roomState && roomState.is_playing) {
-          applyRoomState(roomState);
-          return;
-        }
+        if (roomState && roomState.is_playing) { applyRoomState(roomState); return; }
       }
       if (ws && ws.readyState === WebSocket.OPEN) {
         let pos = getCurrentPlaybackPositionSec();
-        if (activeBuffer && pos >= activeBuffer.duration - 0.1) {
-          pos = 0;
-        }
+        if (activeBuffer && pos >= activeBuffer.duration - 0.1) pos = 0;
         ws.send(JSON.stringify({ type: "play", position_sec: pos }));
       }
-    });
-
-    pauseBtn.addEventListener("click", () => {
+    }
+    function handlePauseClick() {
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "pause", position_sec: getCurrentPlaybackPositionSec() }));
       }
+    }
+    async function handleNextClick() {
+      if (!audioUnlocked) await unlockAudio();
+      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
+        ws.send(JSON.stringify({ type: "play_next" }));
+      }
+    }
+
+    playBtn.addEventListener("click", handlePlayClick);
+    pauseBtn.addEventListener("click", handlePauseClick);
+    nextBtn.addEventListener("click", handleNextClick);
+    miniNextBtn.addEventListener("click", handleNextClick);
+    miniPlayPauseBtn.addEventListener("click", () => {
+      if (roomState && roomState.is_playing && !localStopped) handlePauseClick();
+      else handlePlayClick();
     });
 
     localStopBtn.addEventListener("click", async () => {
-      if (!audioUnlocked) {
-        await unlockAudio();
-      }
+      if (!audioUnlocked) await unlockAudio();
       localStopped = !localStopped;
       updateLocalStopButton();
       if (localStopped) {
         clearAutoReadyCountdown();
         stopCurrentSource();
-        syncStatusEl.textContent = "Stopped on this device";
+        setSyncStatus("Stopped on this device");
       } else if (roomState) {
         applyRoomState(roomState);
       }
-    });
-
-    nextBtn.addEventListener("click", async () => {
-      if (!audioUnlocked) {
-        await unlockAudio();
-      }
-      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
-        ws.send(JSON.stringify({ type: "play_next" }));
-      }
+      updateMiniPlayerControls();
     });
 
     clearQueueBtn.addEventListener("click", () => {
@@ -2084,72 +2309,41 @@
     });
 
     syncNowBtn.addEventListener("click", async () => {
-      if (!audioUnlocked) {
-        await unlockAudio();
-      }
+      if (!audioUnlocked) await unlockAudio();
       if (ws && ws.readyState === WebSocket.OPEN) {
         syncNowBtn.disabled = true;
         syncNowBtn.textContent = "Syncing...";
-        syncStatusEl.textContent = "Re-syncing...";
+        setSyncStatus("Re-syncing...");
         ws.send(JSON.stringify({ type: "sync_now" }));
-        setTimeout(() => {
-          syncNowBtn.disabled = false;
-          syncNowBtn.textContent = "⟳ Sync Now";
-        }, 800);
+        setTimeout(() => { syncNowBtn.disabled = false; syncNowBtn.textContent = "⟳ Sync Now"; }, 800);
       }
     });
 
     function applyLatencyOffset(value, reschedule = false) {
       latencyOffsetMs = Math.max(-100, Math.min(100, Math.round(value)));
       updateLatencyUI();
-      try {
-        localStorage.setItem("syncwave_latency_ms", String(latencyOffsetMs));
-      } catch (e) {}
+      try { localStorage.setItem("syncwave_latency_ms", String(latencyOffsetMs)); } catch (e) {}
       scheduleSyncReport();
-      if (reschedule && roomState && roomState.is_playing && activeBuffer && audioUnlocked) {
-        applyRoomState(roomState);
-      }
+      if (reschedule && roomState && roomState.is_playing && activeBuffer && audioUnlocked) applyRoomState(roomState);
     }
-
-    latencySlider.addEventListener("input", () => {
-      applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, false);
-    });
-
-    latencySlider.addEventListener("change", () => {
-      applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, true);
-    });
-
+    latencySlider.addEventListener("input", () => applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, false));
+    latencySlider.addEventListener("change", () => applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, true));
     nudgeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const delta = parseInt(btn.getAttribute("data-delta"), 10) || 0;
-        applyLatencyOffset(latencyOffsetMs + delta, true);
-      });
+      btn.addEventListener("click", () => applyLatencyOffset(latencyOffsetMs + (parseInt(btn.getAttribute("data-delta"), 10) || 0), true));
     });
-
-    latencyResetBtn.addEventListener("click", () => {
-      applyLatencyOffset(0, true);
-    });
+    latencyResetBtn.addEventListener("click", () => applyLatencyOffset(0, true));
 
     seekBar.addEventListener("input", () => {
       isSeeking = true;
       currentTimeEl.textContent = formatTime(parseFloat(seekBar.value));
     });
-
     seekBar.addEventListener("change", () => {
       isSeeking = false;
       const pos = parseFloat(seekBar.value);
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "seek", position_sec: pos }));
-      }
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "seek", position_sec: pos }));
     });
 
-    async function fetchTracks() {
-      const res = await fetch("/api/tracks");
-      const data = await res.json();
-      cachedTracks = data.tracks || [];
-      renderTracks();
-    }
-
+    // Queue Drag & Drop (Desktop + Mobile Touch)
     let dragSourceIdx = null;
     let touchDragIdx = null;
     let touchTargetIdx = null;
@@ -2165,11 +2359,8 @@
         ws.send(JSON.stringify({ type: "reorder_queue", queue: cachedQueue }));
       }
     }
-
     function clearDragStyles() {
-      queueListEl.querySelectorAll(".track-item").forEach((el) => {
-        el.classList.remove("dragging", "drag-over");
-      });
+      queueListEl.querySelectorAll(".track-item").forEach((el) => el.classList.remove("dragging", "drag-over"));
     }
 
     function renderQueue() {
@@ -2177,13 +2368,12 @@
       queueCountEl.textContent = `${cachedQueue.length} queued`;
       nextBtn.disabled = cachedQueue.length === 0;
       clearQueueBtn.disabled = cachedQueue.length === 0;
+      updateMiniPlayerControls();
 
       if (cachedQueue.length === 0) {
         const li = document.createElement("li");
-        li.className = "track-item";
-        li.style.color = "var(--muted)";
-        li.style.cursor = "default";
-        li.textContent = "Queue is empty. Click + Queue on any song below.";
+        li.className = "empty-msg";
+        li.textContent = "Queue is empty. Tap + on any song in Library.";
         queueListEl.appendChild(li);
         return;
       }
@@ -2193,15 +2383,12 @@
         li.className = "track-item";
         li.draggable = true;
         li.dataset.queueIdx = String(idx);
-        li.title = "Drag ⋮⋮ to reorder or click to load";
 
         const handle = document.createElement("span");
         handle.className = "drag-handle";
         handle.textContent = "⋮⋮";
         handle.title = "Drag to reorder";
         handle.addEventListener("click", (e) => e.stopPropagation());
-
-        // Mobile touch / pointer drag support
         handle.addEventListener("pointerdown", (e) => {
           if (e.pointerType === "mouse") return;
           e.stopPropagation();
@@ -2242,25 +2429,16 @@
         handle.addEventListener("pointercancel", finishTouchDrag);
         li.appendChild(handle);
 
-        // Desktop HTML5 drag-and-drop support
         li.addEventListener("dragstart", (e) => {
           dragSourceIdx = idx;
           li.classList.add("dragging");
-          if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", String(idx));
-          }
+          if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(idx)); }
         });
         li.addEventListener("dragover", (e) => {
           e.preventDefault();
-          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-          if (dragSourceIdx !== null && dragSourceIdx !== idx) {
-            li.classList.add("drag-over");
-          }
+          if (dragSourceIdx !== null && dragSourceIdx !== idx) li.classList.add("drag-over");
         });
-        li.addEventListener("dragleave", () => {
-          li.classList.remove("drag-over");
-        });
+        li.addEventListener("dragleave", () => li.classList.remove("drag-over"));
         li.addEventListener("drop", (e) => {
           e.preventDefault();
           const from = dragSourceIdx;
@@ -2272,24 +2450,23 @@
             commitQueueReorder(from, idx);
           }
         });
-        li.addEventListener("dragend", () => {
-          dragSourceIdx = null;
-          clearDragStyles();
-        });
+        li.addEventListener("dragend", () => { dragSourceIdx = null; clearDragStyles(); });
 
         const indexSpan = document.createElement("span");
         indexSpan.className = "queue-index";
         indexSpan.textContent = `${idx + 1}.`;
         li.appendChild(indexSpan);
 
+        const main = document.createElement("div");
+        main.className = "track-main";
         const nameSpan = document.createElement("span");
         nameSpan.className = "track-name";
         nameSpan.textContent = item.name;
-        li.appendChild(nameSpan);
+        main.appendChild(nameSpan);
+        li.appendChild(main);
 
         const actions = document.createElement("div");
         actions.className = "track-actions";
-
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
         removeBtn.className = "mini-btn danger";
@@ -2297,132 +2474,210 @@
         removeBtn.title = "Remove from queue";
         removeBtn.onclick = (e) => {
           e.stopPropagation();
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "queue_remove", id: item.id }));
-          }
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "queue_remove", id: item.id }));
         };
         actions.appendChild(removeBtn);
         li.appendChild(actions);
 
         li.onclick = async () => {
           if (suppressQueueClick) return;
-          if (!audioUnlocked) {
-            await unlockAudio();
-          }
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "queue_play_item", id: item.id }));
-          }
+          if (!audioUnlocked) await unlockAudio();
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "queue_play_item", id: item.id }));
         };
         queueListEl.appendChild(li);
       });
     }
 
-    function renderTracks() {
-      trackListEl.innerHTML = "";
-      if (cachedTracks.length === 0) {
+    // Shared Track Row Builder (Home & Library)
+    function createSongRow(t, queuedUrls, opts = {}) {
+      const li = document.createElement("li");
+      const isActive = roomState && roomState.track_url === t.url;
+      const isQueued = queuedUrls.has(t.url);
+      const isLiked = likedUrls.has(t.url);
+      li.className = "track-item" + (isActive ? " active" : "");
+
+      const main = document.createElement("div");
+      main.className = "track-main";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "track-name";
+      nameSpan.textContent = t.name;
+      main.appendChild(nameSpan);
+      li.appendChild(main);
+
+      const actions = document.createElement("div");
+      actions.className = "track-actions";
+
+      if (isActive) {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
+        actions.appendChild(badge);
+      }
+
+      if (opts.showLike !== false) {
+        const heartBtn = document.createElement("button");
+        heartBtn.type = "button";
+        heartBtn.className = "heart-btn" + (isLiked ? " liked" : "");
+        heartBtn.textContent = isLiked ? "♥" : "♡";
+        heartBtn.title = isLiked ? "Unlike song" : "Like song";
+        heartBtn.onclick = (e) => { e.stopPropagation(); toggleLike(t.url); };
+        actions.appendChild(heartBtn);
+      }
+
+      if (isQueued) {
+        const tick = document.createElement("span");
+        tick.className = "queued-tick";
+        tick.textContent = "✓";
+        tick.title = "In queue (tap + to add again)";
+        actions.appendChild(tick);
+      }
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "mini-btn";
+      addBtn.textContent = "+";
+      addBtn.title = isQueued ? "Add another copy to queue" : "Add to Up Next queue";
+      addBtn.setAttribute("aria-label", `Add ${t.name} to queue`);
+      addBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+          showUploadStatus(`Queued "${t.name}".`, false, 2000);
+        }
+      };
+      actions.appendChild(addBtn);
+      li.appendChild(actions);
+
+      li.onclick = async () => {
+        if (!audioUnlocked) await unlockAudio();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));
+        }
+        switchTab("beatsync");
+      };
+      return li;
+    }
+
+    function renderHomeTracks() {
+      const q = (importInput.value || "").trim().toLowerCase();
+      const filtered = q && !q.startsWith("http")
+        ? cachedTracks.filter((t) => t.name.toLowerCase().includes(q))
+        : cachedTracks;
+      homeLocalTitleEl.textContent = q && !q.startsWith("http") ? "Matching Local Songs" : "Local Songs";
+      homeLocalCountEl.textContent = `${filtered.length} song${filtered.length === 1 ? "" : "s"}`;
+      homeTrackListEl.innerHTML = "";
+      if (!filtered.length) {
         const li = document.createElement("li");
-        li.className = "track-item";
-        li.style.color = "var(--muted)";
-        li.style.cursor = "default";
-        li.textContent = "No tracks yet. Upload or import audio above.";
+        li.className = "empty-msg";
+        li.textContent = q ? "No local match — tap Search Online above." : "No songs yet. Upload or import audio above.";
+        homeTrackListEl.appendChild(li);
+        return;
+      }
+      const queuedUrls = new Set(cachedQueue.map((item) => item.url));
+      filtered.forEach((t) => homeTrackListEl.appendChild(createSongRow(t, queuedUrls)));
+    }
+
+    function renderTracks() {
+      const likedExisting = cachedTracks.filter((t) => likedUrls.has(t.url));
+      likedCountEl.textContent = String(likedExisting.length);
+      const visible = libraryFilter === "liked" ? likedExisting : cachedTracks;
+      libraryCountEl.textContent = `${visible.length} song${visible.length === 1 ? "" : "s"}`;
+      trackListEl.innerHTML = "";
+      if (!visible.length) {
+        const li = document.createElement("li");
+        li.className = "empty-msg";
+        li.textContent = libraryFilter === "liked"
+          ? "No liked songs yet. Tap ♡ on any song to save it here."
+          : "No songs yet. Upload or import audio from Home.";
         trackListEl.appendChild(li);
         return;
       }
       const queuedUrls = new Set(cachedQueue.map((item) => item.url));
+      visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls)));
+    }
+
+    function renderStorage() {
+      let totalBytes = 0;
+      let knownCount = 0;
+      cachedTracks.forEach((t) => {
+        const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+        if (typeof bytes === "number" && isFinite(bytes)) { totalBytes += bytes; knownCount++; }
+      });
+      storageTotalTextEl.textContent = formatMB(knownCount > 0 ? totalBytes : 0);
+      storageCountTextEl.textContent = `${cachedTracks.length} song${cachedTracks.length === 1 ? "" : "s"} stored on host`;
+      storageListEl.innerHTML = "";
+      if (!cachedTracks.length) {
+        const li = document.createElement("li");
+        li.className = "empty-msg";
+        li.textContent = "Storage is empty.";
+        storageListEl.appendChild(li);
+        return;
+      }
       cachedTracks.forEach((t) => {
         const li = document.createElement("li");
-        const isActive = roomState && roomState.track_url === t.url;
-        const isQueued = queuedUrls.has(t.url);
-        li.className = "track-item" + (isActive ? " active" : "");
-
+        li.className = "track-item";
+        const main = document.createElement("div");
+        main.className = "track-main";
         const nameSpan = document.createElement("span");
         nameSpan.className = "track-name";
         nameSpan.textContent = t.name;
-        li.appendChild(nameSpan);
+        const sub = document.createElement("span");
+        sub.className = "track-sub";
+        const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+        const dur = typeof t.duration === "number" ? t.duration : trackDurationCache[t.url];
+        sub.textContent = `${formatMB(bytes)} · ${dur ? formatTime(dur) : "--:--"}`;
+        main.appendChild(nameSpan);
+        main.appendChild(sub);
+        li.appendChild(main);
 
         const actions = document.createElement("div");
         actions.className = "track-actions";
-
-        if (isQueued) {
-          const tick = document.createElement("span");
-          tick.className = "queued-tick";
-          tick.textContent = "✓";
-          tick.title = "In Up Next queue (you can still add again)";
-          actions.appendChild(tick);
-        }
-
-        if (isActive) {
-          const badge = document.createElement("span");
-          badge.className = "badge";
-          badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
-          actions.appendChild(badge);
-        }
-
-        const queueBtn = document.createElement("button");
-        queueBtn.type = "button";
-        queueBtn.className = "mini-btn";
-        queueBtn.textContent = "+ Queue";
-        queueBtn.title = isQueued ? "Add another copy to Up Next queue" : "Add to Up Next queue";
-        queueBtn.onclick = (e) => {
-          e.stopPropagation();
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
-            showUploadStatus(`Queued "${t.name}".`, false, 2000);
-          }
-        };
-        actions.appendChild(queueBtn);
-
         const deleteBtn = document.createElement("button");
         deleteBtn.type = "button";
         deleteBtn.className = "mini-btn danger";
-        deleteBtn.textContent = "🗑";
-        deleteBtn.title = `Delete "${t.name}"`;
-        deleteBtn.setAttribute("aria-label", `Delete ${t.name}`);
+        deleteBtn.textContent = "Delete";
         deleteBtn.onclick = async (e) => {
           e.stopPropagation();
-          if (!confirm(`Delete "${t.name}" from the server and queue?`)) return;
+          if (!confirm(`Delete "${t.name}" from the host storage and queue?`)) return;
           try {
-            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, {
-              method: "DELETE",
-            });
+            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-              throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
-            }
+            if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+            delete trackSizeCache[t.url];
+            likedUrls.delete(t.url);
+            saveLiked();
             showUploadStatus(`Deleted "${t.name}".`, false, 2500);
           } catch (err) {
-            showUploadStatus(err.message || "Delete failed.", true);
+            alert(err.message || "Delete failed.");
           }
         };
         actions.appendChild(deleteBtn);
         li.appendChild(actions);
-
-        li.onclick = async () => {
-          if (!audioUnlocked) {
-            await unlockAudio();
-          }
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));
-          }
-        };
-        trackListEl.appendChild(li);
+        storageListEl.appendChild(li);
       });
     }
 
-    let uploadStatusTimer = null;
+    function renderAllTrackViews() {
+      renderHomeTracks();
+      renderTracks();
+      renderStorage();
+    }
 
+    async function fetchTracks() {
+      const res = await fetch("/api/tracks");
+      const data = await res.json();
+      cachedTracks = data.tracks || [];
+      renderAllTrackViews();
+      probeTrackSizes();
+    }
+
+    let uploadStatusTimer = null;
     function showUploadStatus(text, isError = false, clearAfterMs = 4000) {
-      if (uploadStatusTimer) {
-        clearTimeout(uploadStatusTimer);
-        uploadStatusTimer = null;
-      }
+      if (uploadStatusTimer) { clearTimeout(uploadStatusTimer); uploadStatusTimer = null; }
       uploadStatusEl.style.color = isError ? "var(--amber)" : "var(--green)";
       uploadStatusEl.textContent = text;
       if (clearAfterMs > 0) {
-        uploadStatusTimer = setTimeout(() => {
-          uploadStatusEl.textContent = "";
-          uploadStatusTimer = null;
-        }, clearAfterMs);
+        uploadStatusTimer = setTimeout(() => { uploadStatusEl.textContent = ""; uploadStatusTimer = null; }, clearAfterMs);
       }
     }
 
@@ -2437,9 +2692,7 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         showUploadStatus(
-          data.selected
-            ? `Uploaded "${data.name}".`
-            : `Uploaded "${data.name}" & added to queue.`
+          data.selected ? `Uploaded "${data.name}".` : `Uploaded "${data.name}" & added to queue.`
         );
       } catch (err) {
         showUploadStatus("Upload failed. Please try again.", true);
