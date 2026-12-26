@@ -170,6 +170,24 @@ class RoomState:
     def clear_queue(self) -> None:
         self.queue.clear()
 
+    def reorder_queue(self, order: list) -> None:
+        by_id = {item["id"]: item for item in self.queue}
+        new_queue: List[dict] = []
+        seen = set()
+        for entry in order:
+            raw_id = entry.get("id") if isinstance(entry, dict) else entry
+            try:
+                item_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if item_id in by_id and item_id not in seen:
+                new_queue.append(by_id[item_id])
+                seen.add(item_id)
+        for item in self.queue:
+            if item["id"] not in seen:
+                new_queue.append(item)
+        self.queue = new_queue
+
     def to_queue_payload(self) -> dict:
         return {
             "type": "queue_updated",
@@ -642,6 +660,14 @@ async def websocket_endpoint(ws: WebSocket):
             elif msg_type == "queue_clear":
                 state.clear_queue()
                 await broadcast(state.to_queue_payload())
+
+            elif msg_type == "reorder_queue":
+                order = msg.get("queue")
+                if not isinstance(order, list):
+                    order = msg.get("order")
+                if isinstance(order, list):
+                    state.reorder_queue(order)
+                    await broadcast(state.to_queue_payload())
 
             elif msg_type == "queue_play_item":
                 item_id = msg.get("id")

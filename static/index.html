@@ -420,6 +420,25 @@
       font-variant-numeric: tabular-nums;
       min-width: 18px;
     }
+    .drag-handle {
+      cursor: grab;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      padding: 2px 4px;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+    .drag-handle:active { cursor: grabbing; }
+    .track-item.dragging {
+      opacity: 0.55;
+      border-style: dashed;
+    }
+    .track-item.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 -2px 0 var(--accent);
+    }
     .header-actions {
       display: flex;
       align-items: center;
@@ -1515,6 +1534,28 @@
       renderTracks();
     }
 
+    let dragSourceIdx = null;
+    let touchDragIdx = null;
+    let touchTargetIdx = null;
+    let suppressQueueClick = false;
+
+    function commitQueueReorder(fromIdx, toIdx) {
+      if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+      if (fromIdx < 0 || fromIdx >= cachedQueue.length || toIdx < 0 || toIdx >= cachedQueue.length) return;
+      const moved = cachedQueue.splice(fromIdx, 1)[0];
+      cachedQueue.splice(toIdx, 0, moved);
+      renderQueue();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "reorder_queue", queue: cachedQueue }));
+      }
+    }
+
+    function clearDragStyles() {
+      queueListEl.querySelectorAll(".track-item").forEach((el) => {
+        el.classList.remove("dragging", "drag-over");
+      });
+    }
+
     function renderQueue() {
       queueListEl.innerHTML = "";
       queueCountEl.textContent = `${cachedQueue.length} queued`;
@@ -1534,7 +1575,91 @@
       cachedQueue.forEach((item, idx) => {
         const li = document.createElement("li");
         li.className = "track-item";
-        li.title = "Click to load this track now";
+        li.draggable = true;
+        li.dataset.queueIdx = String(idx);
+        li.title = "Drag ⋮⋮ to reorder or click to load";
+
+        const handle = document.createElement("span");
+        handle.className = "drag-handle";
+        handle.textContent = "⋮⋮";
+        handle.title = "Drag to reorder";
+        handle.addEventListener("click", (e) => e.stopPropagation());
+
+        // Mobile touch / pointer drag support
+        handle.addEventListener("pointerdown", (e) => {
+          if (e.pointerType === "mouse") return;
+          e.stopPropagation();
+          e.preventDefault();
+          touchDragIdx = idx;
+          touchTargetIdx = idx;
+          li.classList.add("dragging");
+          try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        handle.addEventListener("pointermove", (e) => {
+          if (touchDragIdx === null || e.pointerType === "mouse") return;
+          e.preventDefault();
+          const el = document.elementFromPoint(e.clientX, e.clientY);
+          const row = el && el.closest ? el.closest("#queueList .track-item[data-queue-idx]") : null;
+          queueListEl.querySelectorAll(".drag-over").forEach((r) => r.classList.remove("drag-over"));
+          if (row) {
+            const targetIdx = parseInt(row.dataset.queueIdx, 10);
+            if (isFinite(targetIdx)) {
+              touchTargetIdx = targetIdx;
+              if (targetIdx !== touchDragIdx) row.classList.add("drag-over");
+            }
+          }
+        });
+        const finishTouchDrag = () => {
+          if (touchDragIdx === null) return;
+          const from = touchDragIdx;
+          const to = touchTargetIdx;
+          touchDragIdx = null;
+          touchTargetIdx = null;
+          clearDragStyles();
+          if (from !== to && to !== null) {
+            suppressQueueClick = true;
+            setTimeout(() => { suppressQueueClick = false; }, 120);
+            commitQueueReorder(from, to);
+          }
+        };
+        handle.addEventListener("pointerup", finishTouchDrag);
+        handle.addEventListener("pointercancel", finishTouchDrag);
+        li.appendChild(handle);
+
+        // Desktop HTML5 drag-and-drop support
+        li.addEventListener("dragstart", (e) => {
+          dragSourceIdx = idx;
+          li.classList.add("dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        li.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+          if (dragSourceIdx !== null && dragSourceIdx !== idx) {
+            li.classList.add("drag-over");
+          }
+        });
+        li.addEventListener("dragleave", () => {
+          li.classList.remove("drag-over");
+        });
+        li.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const from = dragSourceIdx;
+          dragSourceIdx = null;
+          clearDragStyles();
+          if (from !== null && from !== idx) {
+            suppressQueueClick = true;
+            setTimeout(() => { suppressQueueClick = false; }, 120);
+            commitQueueReorder(from, idx);
+          }
+        });
+        li.addEventListener("dragend", () => {
+          dragSourceIdx = null;
+          clearDragStyles();
+        });
 
         const indexSpan = document.createElement("span");
         indexSpan.className = "queue-index";
@@ -1564,6 +1689,7 @@
         li.appendChild(actions);
 
         li.onclick = async () => {
+          if (suppressQueueClick) return;
           if (!audioUnlocked) {
             await unlockAudio();
           }
