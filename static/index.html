@@ -1988,6 +1988,68 @@
       miniTrackStatusEl.textContent = text;
     }
 
+    // Background & lock-screen notification + MediaSession integration
+    let lastNotifKey = "";
+    function syncNativePlaybackNotification(title, isPlaying) {
+      const safeTitle = title || "SyncWave";
+      const key = `${safeTitle}|${isPlaying ? 1 : 0}`;
+      if (key === lastNotifKey) return;
+      lastNotifKey = key;
+
+      if (IS_NATIVE_APP) {
+        try {
+          const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+          if (hostPlugin && hostPlugin.updatePlaybackNotification) {
+            hostPlugin.updatePlaybackNotification({
+              title: safeTitle,
+              isPlaying: Boolean(isPlaying),
+            }).catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: safeTitle,
+            artist: "SyncWave",
+            artwork: [{ src: `${location.origin}/static/logo.png`, sizes: "512x512", type: "image/png" }],
+          });
+          navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+        } catch (e) {}
+      }
+    }
+
+    if ("mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler("play", () => handlePlayClick());
+        navigator.mediaSession.setActionHandler("pause", () => handlePauseClick());
+        navigator.mediaSession.setActionHandler("nexttrack", () => handleNextClick());
+      } catch (e) {}
+    }
+
+    if (IS_NATIVE_APP) {
+      try {
+        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+        if (hostPlugin && hostPlugin.addListener) {
+          hostPlugin.addListener("mediaAction", (ev) => {
+            const action = ev && ev.action;
+            if (action === "play") handlePlayClick();
+            else if (action === "pause") handlePauseClick();
+            else if (action === "stop") {
+              localStopped = true;
+              updateLocalStopButton();
+              clearAutoReadyCountdown();
+              stopCurrentSource();
+              setSyncStatus("Stopped on this device");
+              syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+              updateMiniPlayerControls();
+            }
+          });
+        }
+      } catch (e) {}
+    }
+
     function sendClientReady(trackUrl, ready) {
       if (ready) clearAutoReadyCountdown();
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -2314,6 +2376,7 @@
       if (!state.is_playing) {
         awaitingRecalibrateApply = false;
         stopCurrentSource();
+        syncNativePlaybackNotification(title, false);
         const pausedPos = Math.max(0, Math.min(state.anchor_position_sec, activeBuffer.duration));
         scheduledStartOffsetSec = pausedPos;
         if (!isSeeking) {
@@ -2345,6 +2408,7 @@
       if (localStopped) {
         stopCurrentSource();
         setSyncStatus("Stopped on this device");
+        syncNativePlaybackNotification(title, false);
         updateReadyControls();
         return;
       }
@@ -2388,6 +2452,7 @@
       scheduledStartCtxTime = startCtxTime;
       scheduledStartOffsetSec = offsetSeconds;
       isSourcePlaying = true;
+      syncNativePlaybackNotification(title, true);
 
       src.onended = () => {
         if (sourceNode === src) {
@@ -2397,6 +2462,7 @@
           isSourcePlaying = false;
           awaitingRecalibrateApply = false;
           setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
+          syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
           if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
             ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
           }
@@ -2480,6 +2546,7 @@
         clearAutoReadyCountdown();
         stopCurrentSource();
         setSyncStatus("Stopped on this device");
+        syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
       } else if (roomState) {
         applyRoomState(roomState);
       }

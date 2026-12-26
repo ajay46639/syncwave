@@ -26,12 +26,62 @@ import java.util.concurrent.Executors;
     name = "BeatSyncHost",
     permissions = {
         @Permission(alias = "audioMedia", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
-        @Permission(alias = "audioLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "audioLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
     }
 )
 public class BeatSyncHostPlugin extends Plugin {
     private static BeatSyncServer serverInstance = null;
+    private static BeatSyncHostPlugin activeInstance = null;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = this;
+    }
+
+    public static void dispatchMediaAction(String action) {
+        if (activeInstance != null) {
+            JSObject data = new JSObject();
+            data.put("action", action);
+            activeInstance.notifyListeners("mediaAction", data);
+        }
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallbackResult");
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallbackResult(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void updatePlaybackNotification(PluginCall call) {
+        String title = call.getString("title", "SyncWave");
+        boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+        boolean isHosting = serverInstance != null || Boolean.TRUE.equals(call.getBoolean("isHosting", false));
+
+        if (isPlaying || isHosting) {
+            SyncWavePlaybackService.startOrUpdate(getContext(), title, isPlaying, isHosting);
+        } else {
+            SyncWavePlaybackService.stop(getContext());
+        }
+        JSObject ret = new JSObject();
+        ret.put("active", isPlaying || isHosting);
+        call.resolve(ret);
+    }
 
     private String getAudioAlias() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? "audioMedia" : "audioLegacy";
@@ -146,6 +196,7 @@ public class BeatSyncHostPlugin extends Plugin {
     @PluginMethod
     public void startServer(PluginCall call) {
         if (serverInstance != null) {
+            SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
             call.resolve(buildStatusObject(true));
             return;
         }
@@ -155,6 +206,7 @@ public class BeatSyncHostPlugin extends Plugin {
             // 0 timeout prevents NanoWSD from dropping idle WebSocket clients
             server.start(0, false);
             serverInstance = server;
+            SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
             call.resolve(buildStatusObject(true));
         } catch (IOException e) {
             try {
@@ -162,6 +214,7 @@ public class BeatSyncHostPlugin extends Plugin {
                 BeatSyncServer server = new BeatSyncServer(getContext(), fallbackPort);
                 server.start(0, false);
                 serverInstance = server;
+                SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
                 call.resolve(buildStatusObject(true));
             } catch (IOException retryErr) {
                 call.reject("Failed to start embedded host server: " + retryErr.getMessage(), retryErr);
@@ -178,6 +231,7 @@ public class BeatSyncHostPlugin extends Plugin {
             }
             serverInstance = null;
         }
+        SyncWavePlaybackService.stop(getContext());
         JSObject ret = new JSObject();
         ret.put("running", false);
         call.resolve(ret);
