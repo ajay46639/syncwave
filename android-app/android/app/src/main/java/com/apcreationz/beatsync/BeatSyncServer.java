@@ -57,8 +57,11 @@ public class BeatSyncServer extends NanoWSD {
     private static final String TAG = "BeatSyncServer";
     private static final double FUTURE_START_DELAY_MS = 2500.0;
     private static final Set<String> ALLOWED_EXTS = new HashSet<>(Arrays.asList(
-            ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".webm"
+            ".mp3", ".wav", ".ogg", ".opus", ".m4a", ".flac", ".aac", ".webm"
     ));
+    private static final List<String> YT_DLP_FALLBACK_EXTS = Arrays.asList(
+            ".m4a", ".mp3", ".webm", ".opus", ".ogg"
+    );
 
     private static class ClientInfo {
         final int id;
@@ -208,6 +211,44 @@ public class BeatSyncServer extends NanoWSD {
         return fallback;
     }
 
+    private static boolean hasYtDlpAudioExt(File file) {
+        if (file == null || !file.isFile()) return false;
+        String lower = file.getName().toLowerCase(Locale.ROOT);
+        for (String ext : YT_DLP_FALLBACK_EXTS) {
+            if (lower.endsWith(ext)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isFormatUnavailableError(String... parts) {
+        for (String p : parts) {
+            if (p != null && p.toLowerCase(Locale.ROOT).contains("requested format is not available")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static YoutubeDLRequest buildYtDlpDownloadRequest(String url, String outputTemplate, boolean includeFormatFlag) {
+        YoutubeDLRequest request = new YoutubeDLRequest(url);
+        request.addOption("--no-check-certificates");
+        request.addOption("--geo-bypass");
+        request.addOption("--retries", "3");
+        if (includeFormatFlag) {
+            request.addOption("--extractor-args", "youtube:player_client=android,tv_embedded,web");
+            request.addOption("--user-agent", YT_DLP_USER_AGENT);
+            request.addOption("-f", "bestaudio/best");
+        }
+        request.addOption("-x");
+        request.addOption("--audio-format", "m4a");
+        request.addOption("--no-playlist");
+        request.addOption("--restrict-filenames");
+        request.addOption("--no-warnings");
+        request.addOption("-o", outputTemplate);
+        request.addOption("--print", "after_move:filepath");
+        return request;
+    }
+
     public static File downloadAudioWithYtDlp(Context ctx, File targetDir, String url) throws Exception {
         if (!targetDir.exists()) {
             //noinspection ResultOfMethodCallIgnored
@@ -215,30 +256,36 @@ public class BeatSyncServer extends NanoWSD {
         }
         ensureYtDlpInitialized(ctx);
 
-        YoutubeDLRequest request = new YoutubeDLRequest(url);
-        request.addOption("--no-check-certificates");
-        request.addOption("--extractor-args", "youtube:player_client=android,ios,web");
-        request.addOption("--user-agent", YT_DLP_USER_AGENT);
-        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best");
-        request.addOption("--geo-bypass");
-        request.addOption("--retries", "3");
-        request.addOption("-x");
-        request.addOption("--audio-format", "mp3");
-        request.addOption("--audio-quality", "192K");
-        request.addOption("--no-playlist");
-        request.addOption("--restrict-filenames");
-        request.addOption("--no-warnings");
-        request.addOption("-o", new File(targetDir, "%(title).80B.%(ext)s").getAbsolutePath());
-        request.addOption("--print", "after_move:filepath");
-
+        String outputTemplate = new File(targetDir, "%(title).80B.%(ext)s").getAbsolutePath();
         long startedAt = System.currentTimeMillis() - 1000L;
+
         YoutubeDLResponse response;
         try {
-            response = YoutubeDL.getInstance().execute(request);
+            response = YoutubeDL.getInstance().execute(buildYtDlpDownloadRequest(url, outputTemplate, true));
         } catch (Exception e) {
-            Log.e(TAG, "yt-dlp download threw exception for URL: " + url + " | detail=" + e.getMessage(), e);
-            String msg = extractReadableYtDlpError(e.getMessage(), null, "Download failed. Please try again.");
-            throw new IOException(msg, e);
+            if (isFormatUnavailableError(e.getMessage())) {
+                Log.w(TAG, "yt-dlp format unavailable on first attempt; retrying without -f for URL: " + url);
+                try {
+                    response = YoutubeDL.getInstance().execute(buildYtDlpDownloadRequest(url, outputTemplate, false));
+                } catch (Exception retryErr) {
+                    Log.e(TAG, "yt-dlp fallback retry failed for URL: " + url + " | detail=" + retryErr.getMessage(), retryErr);
+                    throw new IOException(extractReadableYtDlpError(retryErr.getMessage(), null, "Download failed. Please try again."), retryErr);
+                }
+            } else {
+                Log.e(TAG, "yt-dlp download threw exception for URL: " + url + " | detail=" + e.getMessage(), e);
+                String msg = extractReadableYtDlpError(e.getMessage(), null, "Download failed. Please try again.");
+                throw new IOException(msg, e);
+            }
+        }
+
+        if (response.getExitCode() != 0 && isFormatUnavailableError(response.getErr(), response.getOut())) {
+            Log.w(TAG, "yt-dlp exited " + response.getExitCode() + " with format unavailable; retrying without -f for URL: " + url);
+            try {
+                response = YoutubeDL.getInstance().execute(buildYtDlpDownloadRequest(url, outputTemplate, false));
+            } catch (Exception retryErr) {
+                Log.e(TAG, "yt-dlp fallback retry failed for URL: " + url + " | detail=" + retryErr.getMessage(), retryErr);
+                throw new IOException(extractReadableYtDlpError(retryErr.getMessage(), null, "Download failed. Please try again."), retryErr);
+            }
         }
 
         String out = response.getOut();
@@ -259,6 +306,21 @@ public class BeatSyncServer extends NanoWSD {
                 String line = lines[i].trim();
                 if (!line.isEmpty()) {
                     File candidate = new File(line);
+                    if (hasYtDlpAudioExt(candidate)) {
+                        return candidate;
+                    }
+                    // If yt-dlp printed a pre-conversion path, check sibling converted extensions (.m4a, .mp3, .webm, .opus, .ogg).
+                    String name = candidate.getName();
+                    int dot = name.lastIndexOf('.');
+                    if (dot > 0 && candidate.getParentFile() != null) {
+                        String base = name.substring(0, dot);
+                        for (String ext : YT_DLP_FALLBACK_EXTS) {
+                            File alt = new File(candidate.getParentFile(), base + ext);
+                            if (alt.isFile()) {
+                                return alt;
+                            }
+                        }
+                    }
                     if (candidate.isFile()) {
                         return candidate;
                     }
@@ -266,12 +328,12 @@ public class BeatSyncServer extends NanoWSD {
             }
         }
 
-        // Fallback: pick the most recently modified audio file in targetDir.
+        // Fallback: pick the most recently modified audio file (.m4a/.mp3/.webm/.opus/.ogg) in targetDir.
         File[] files = targetDir.listFiles();
         File newest = null;
         if (files != null) {
             for (File f : files) {
-                if (!f.isFile()) continue;
+                if (!hasYtDlpAudioExt(f)) continue;
                 if (f.lastModified() >= startedAt && (newest == null || f.lastModified() > newest.lastModified())) {
                     newest = f;
                 }
@@ -288,7 +350,7 @@ public class BeatSyncServer extends NanoWSD {
         ensureYtDlpInitialized(ctx);
         YoutubeDLRequest request = new YoutubeDLRequest("ytsearch5:" + query);
         request.addOption("--no-check-certificates");
-        request.addOption("--extractor-args", "youtube:player_client=android,ios,web");
+        request.addOption("--extractor-args", "youtube:player_client=android,tv_embedded,web");
         request.addOption("--user-agent", YT_DLP_USER_AGENT);
         request.addOption("--geo-bypass");
         request.addOption("--retries", "3");
@@ -1206,6 +1268,7 @@ public class BeatSyncServer extends NanoWSD {
         if (lower.endsWith(".mp3")) return "audio/mpeg";
         if (lower.endsWith(".m4a")) return "audio/mp4";
         if (lower.endsWith(".ogg")) return "audio/ogg";
+        if (lower.endsWith(".opus")) return "audio/opus";
         if (lower.endsWith(".wav")) return "audio/wav";
         if (lower.endsWith(".flac")) return "audio/flac";
         if (lower.endsWith(".aac")) return "audio/aac";
