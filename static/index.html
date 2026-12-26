@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SyncWave — Local Multi-Device Audio Sync</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="apple-touch-icon" href="/static/logo.png" />
   <style>
     :root {
       --bg: #0b0d12;
@@ -49,6 +51,14 @@
       gap: 10px;
       font-weight: 700;
       font-size: 1.2rem;
+    }
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: block;
+      object-fit: cover;
+      flex-shrink: 0;
     }
     .dot {
       width: 10px;
@@ -551,8 +561,9 @@
   <div class="container">
     <header>
       <div class="brand">
-        <div id="connDot" class="dot"></div>
+        <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
         <span>SyncWave LAN</span>
+        <div id="connDot" class="dot" title="Connection status"></div>
       </div>
       <div class="header-right">
         <div class="stats">
