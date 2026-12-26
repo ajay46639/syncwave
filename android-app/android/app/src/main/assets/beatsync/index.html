@@ -823,32 +823,31 @@
     .brand-footer {
       display: flex;
       justify-content: center;
-      padding: 4px 0;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 0 2px;
+      font-size: 0.72rem;
+      color: var(--muted);
     }
-    .built-by-pill {
+    .built-by-link {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 16px;
-      border-radius: 999px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      box-shadow: var(--shadow);
+      gap: 3px;
       text-decoration: none;
-      font-size: 0.85rem;
-      color: var(--muted);
-      transition: transform 0.14s ease, border-color 0.15s ease;
-    }
-    .built-by-pill:hover { border-color: var(--accent); transform: translateY(-1px); }
-    .built-by-dot { width: 7px; height: 7px; border-radius: 50%; background: #6366f1; flex-shrink: 0; }
-    .built-by-name {
       font-weight: 600;
       background: linear-gradient(90deg, #5b5bf7 0%, #059669 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
+      transition: opacity 0.14s ease;
     }
-    .built-by-icon { width: 13px; height: 13px; color: #5b5bf7; flex-shrink: 0; }
+    .built-by-link:hover { opacity: 0.8; }
+    .built-by-icon {
+      width: 11px;
+      height: 11px;
+      color: #5b5bf7;
+      flex-shrink: 0;
+    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -1059,25 +1058,6 @@
         </div>
         <ul id="homeTrackList" class="track-list"></ul>
       </div>
-
-      <footer class="brand-footer">
-        <a
-          class="built-by-pill"
-          href="https://apcreationz.vercel.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Built by apcreationz"
-        >
-          <span class="built-by-dot" aria-hidden="true"></span>
-          <span>Built by</span>
-          <span class="built-by-name">apcreationz</span>
-          <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-          </svg>
-        </a>
-      </footer>
     </section>
 
     <!-- TAB 2: LIBRARY (All Songs, Liked Songs, Search & Sort) -->
@@ -1221,6 +1201,24 @@
         <ul id="deviceList" class="device-list"></ul>
       </div>
     </section>
+
+    <footer class="brand-footer">
+      <span>Built by</span>
+      <a
+        class="built-by-link"
+        href="https://apcreationz.vercel.app"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="apcreationz"
+      >
+        <span>apcreationz</span>
+        <svg class="built-by-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </a>
+    </footer>
   </div>
 
   <!-- Persistent Mini-Player Dock -->
@@ -1319,8 +1317,7 @@
         panel.classList.toggle("active", panel.id === `tab-${tabName}`);
       });
       if (tabName === "storage") {
-        probeTrackSizes();
-        renderStorage();
+        fetchStorage();
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1508,7 +1505,9 @@
     });
     refreshStorageBtn.addEventListener("click", () => {
       cachedTracks.forEach((t) => { delete trackSizeCache[t.url]; });
-      fetchTracks().then(probeTrackSizes);
+      storageTracks = [];
+      storageTotalBytes = null;
+      fetchTracks().then(fetchStorage);
     });
 
     // Invite QR modal
@@ -1639,7 +1638,24 @@
     }
     importUrlBtn.addEventListener("click", () => runImportUrl(importInput.value));
     searchSongBtn.addEventListener("click", runSongSearch);
-    importInput.addEventListener("input", () => renderHomeTracks());
+    let autoSearchTimer = null;
+    importInput.addEventListener("input", () => {
+      const localMatches = renderHomeTracks();
+      if (autoSearchTimer) { clearTimeout(autoSearchTimer); autoSearchTimer = null; }
+      const val = (importInput.value || "").trim();
+      if (!val || val.startsWith("http://") || val.startsWith("https://")) {
+        return;
+      }
+      if (val.length >= 3 && localMatches === 0 && !isImporting) {
+        autoSearchTimer = setTimeout(() => {
+          autoSearchTimer = null;
+          const currentVal = (importInput.value || "").trim();
+          if (currentVal === val && !isImporting) {
+            runSongSearch();
+          }
+        }, 550);
+      }
+    });
     importInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const val = (importInput.value || "").trim();
@@ -2265,7 +2281,12 @@
         } else if (msg.type === "tracks_updated") {
           cachedTracks = msg.tracks || [];
           renderAllTrackViews();
-          probeTrackSizes();
+          const storagePanel = document.getElementById("tab-storage");
+          if (storagePanel && storagePanel.classList.contains("active")) {
+            fetchStorage();
+          } else {
+            probeTrackSizes();
+          }
         }
       };
     }
@@ -2756,12 +2777,13 @@
       if (!filtered.length) {
         const li = document.createElement("li");
         li.className = "empty-msg";
-        li.textContent = q ? "No local match — tap Search Online above." : "No songs yet. Upload or import audio above.";
+        li.textContent = q ? "No local match — searching online..." : "No songs yet. Upload or import audio above.";
         homeTrackListEl.appendChild(li);
-        return;
+        return 0;
       }
       const queuedUrls = new Set(cachedQueue.map((item) => item.url));
       filtered.forEach((t) => homeTrackListEl.appendChild(createSongRow(t, queuedUrls)));
+      return filtered.length;
     }
 
     function sortTracksList(list) {
@@ -2809,24 +2831,52 @@
       visible.forEach((t) => trackListEl.appendChild(createSongRow(t, queuedUrls, { showMeta: true })));
     }
 
+    let storageTracks = [];
+    let storageTotalBytes = null;
+
+    async function fetchStorage() {
+      try {
+        const res = await fetch("/api/storage");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        storageTracks = Array.isArray(data.tracks) ? data.tracks : [];
+        storageTotalBytes = typeof data.total_bytes === "number" ? data.total_bytes : null;
+        storageTracks.forEach((t) => {
+          if (typeof t.size_bytes === "number") trackSizeCache[t.url] = t.size_bytes;
+          if (typeof t.duration_sec === "number") trackDurationCache[t.url] = t.duration_sec;
+        });
+        renderStorage();
+        return;
+      } catch (e) {
+        storageTracks = [];
+        storageTotalBytes = null;
+        probeTrackSizes();
+        renderStorage();
+      }
+    }
+
     function renderStorage() {
+      const list = storageTracks.length > 0 ? storageTracks : cachedTracks;
       let totalBytes = 0;
-      let knownCount = 0;
-      cachedTracks.forEach((t) => {
-        const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
-        if (typeof bytes === "number" && isFinite(bytes)) { totalBytes += bytes; knownCount++; }
-      });
-      storageTotalTextEl.textContent = formatMB(knownCount > 0 ? totalBytes : 0);
-      storageCountTextEl.textContent = `${cachedTracks.length} song${cachedTracks.length === 1 ? "" : "s"} stored on host`;
+      if (typeof storageTotalBytes === "number" && storageTracks.length > 0) {
+        totalBytes = storageTotalBytes;
+      } else {
+        list.forEach((t) => {
+          const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
+          if (typeof bytes === "number" && isFinite(bytes)) totalBytes += bytes;
+        });
+      }
+      storageTotalTextEl.textContent = formatMB(totalBytes);
+      storageCountTextEl.textContent = `${list.length} song${list.length === 1 ? "" : "s"} stored permanently`;
       storageListEl.innerHTML = "";
-      if (!cachedTracks.length) {
+      if (!list.length) {
         const li = document.createElement("li");
         li.className = "empty-msg";
         li.textContent = "Storage is empty.";
         storageListEl.appendChild(li);
         return;
       }
-      cachedTracks.forEach((t) => {
+      list.forEach((t) => {
         const li = document.createElement("li");
         li.className = "track-item";
         const main = document.createElement("div");
@@ -2837,7 +2887,9 @@
         const sub = document.createElement("span");
         sub.className = "track-sub";
         const bytes = typeof t.size_bytes === "number" ? t.size_bytes : trackSizeCache[t.url];
-        const dur = typeof t.duration === "number" ? t.duration : trackDurationCache[t.url];
+        const dur = typeof t.duration_sec === "number"
+          ? t.duration_sec
+          : (typeof t.duration === "number" ? t.duration : trackDurationCache[t.url]);
         sub.textContent = `${formatMB(bytes)} · ${dur ? formatTime(dur) : "--:--"}`;
         main.appendChild(nameSpan);
         main.appendChild(sub);
@@ -2858,15 +2910,17 @@
           deleteBtn.textContent = "Delete";
           deleteBtn.onclick = async (e) => {
             e.stopPropagation();
-            if (!confirm(`Delete "${t.name}" from the host storage and queue?`)) return;
+            if (!confirm(`Delete "${t.name}" permanently from storage and queue?`)) return;
             try {
               const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
               const data = await res.json().catch(() => ({}));
               if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
               delete trackSizeCache[t.url];
+              delete trackDurationCache[t.url];
               likedUrls.delete(t.url);
               saveLiked();
               showUploadStatus(`Deleted "${t.name}".`, false, 2500);
+              fetchStorage();
             } catch (err) {
               alert(err.message || "Delete failed.");
             }
