@@ -377,6 +377,84 @@
       color: var(--green-dark);
       font-weight: 700;
     }
+    .import-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+    .import-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .import-input {
+      flex: 1;
+      min-width: 180px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .import-input:focus {
+      border-color: var(--accent);
+    }
+    .import-btn {
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .import-status {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-height: 16px;
+    }
+    .import-status:empty { display: none; }
+    .search-results {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .search-results:empty { display: none; }
+    .search-result-item {
+      width: 100%;
+      text-align: left;
+      padding: 8px 11px;
+      background: #10131d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 500;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-result-item:hover:not(:disabled) {
+      border-color: var(--green);
+      background: rgba(0, 210, 160, 0.08);
+    }
+    .search-result-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .search-result-duration {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -467,6 +545,20 @@
         <label class="upload-label" for="fileInput">+ Upload Audio</label>
         <input id="fileInput" type="file" accept="audio/*" />
       </div>
+      <div class="import-box">
+        <div class="import-row">
+          <input
+            id="importInput"
+            class="import-input"
+            type="text"
+            placeholder="Paste audio/video URL or search song..."
+          />
+          <button id="importUrlBtn" type="button" class="import-btn">Import URL</button>
+          <button id="searchSongBtn" type="button" class="import-btn secondary">Search</button>
+        </div>
+        <div id="importStatus" class="import-status"></div>
+        <ul id="searchResults" class="search-results"></ul>
+      </div>
       <div id="uploadStatus" class="upload-status"></div>
       <ul id="trackList" class="track-list"></ul>
     </div>
@@ -503,6 +595,120 @@
     const trackListEl = document.getElementById("trackList");
     const fileInput = document.getElementById("fileInput");
     const uploadStatusEl = document.getElementById("uploadStatus");
+    const importInput = document.getElementById("importInput");
+    const importUrlBtn = document.getElementById("importUrlBtn");
+    const searchSongBtn = document.getElementById("searchSongBtn");
+    const importStatusEl = document.getElementById("importStatus");
+    const searchResultsEl = document.getElementById("searchResults");
+
+    let isImporting = false;
+
+    function setImportStatus(text, color = "var(--muted)") {
+      importStatusEl.style.color = color;
+      importStatusEl.textContent = text;
+    }
+
+    function setImportBusy(busy) {
+      isImporting = busy;
+      importUrlBtn.disabled = busy;
+      searchSongBtn.disabled = busy;
+      searchResultsEl.querySelectorAll("button").forEach((btn) => {
+        btn.disabled = busy;
+      });
+    }
+
+    async function runImportUrl(rawUrl) {
+      const url = (rawUrl || "").trim();
+      if (!url) {
+        setImportStatus("Please paste an audio/video URL first.", "var(--amber)");
+        return;
+      }
+      if (isImporting) return;
+      setImportBusy(true);
+      setImportStatus("Downloading to local server...", "var(--green)");
+      try {
+        const res = await fetch("/api/import-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
+        }
+        setImportStatus(`Added to playlist: ${data.name}`, "var(--green)");
+        importInput.value = "";
+        searchResultsEl.innerHTML = "";
+      } catch (err) {
+        setImportStatus(err.message || "Import failed.", "var(--amber)");
+      } finally {
+        setImportBusy(false);
+      }
+    }
+
+    async function runSongSearch() {
+      const query = (importInput.value || "").trim();
+      if (!query) {
+        setImportStatus("Enter a song title or artist to search.", "var(--amber)");
+        return;
+      }
+      if (isImporting) return;
+      setImportBusy(true);
+      searchResultsEl.innerHTML = "";
+      setImportStatus("Searching...", "var(--muted)");
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Search failed (HTTP ${res.status})`);
+        }
+        const results = data.results || [];
+        if (results.length === 0) {
+          setImportStatus("No results found.", "var(--amber)");
+          return;
+        }
+        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — click one to import.`, "var(--green)");
+        results.slice(0, 5).forEach((item) => {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "search-result-item";
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "search-result-title";
+          titleSpan.textContent = item.title || "Untitled";
+          btn.appendChild(titleSpan);
+
+          if (typeof item.duration === "number" && isFinite(item.duration)) {
+            const durSpan = document.createElement("span");
+            durSpan.className = "search-result-duration";
+            durSpan.textContent = formatTime(item.duration);
+            btn.appendChild(durSpan);
+          }
+
+          btn.addEventListener("click", () => runImportUrl(item.url));
+          li.appendChild(btn);
+          searchResultsEl.appendChild(li);
+        });
+      } catch (err) {
+        setImportStatus(err.message || "Search failed.", "var(--amber)");
+      } finally {
+        setImportBusy(false);
+      }
+    }
+
+    importUrlBtn.addEventListener("click", () => runImportUrl(importInput.value));
+    searchSongBtn.addEventListener("click", runSongSearch);
+    importInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const val = (importInput.value || "").trim();
+        if (val.startsWith("http://") || val.startsWith("https://")) {
+          runImportUrl(val);
+        } else {
+          runSongSearch();
+        }
+      }
+    });
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
 
