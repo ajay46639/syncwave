@@ -121,6 +121,7 @@ class RoomState:
         self.track_url: Optional[str] = None
         self.track_name: Optional[str] = None
         self.is_playing: bool = False
+        self.auto_play_pending: bool = False
         self.anchor_server_ms: float = server_now_ms()
         self.anchor_position_sec: float = 0.0
         self.clients: Dict[WebSocket, dict] = {}
@@ -237,6 +238,7 @@ class RoomState:
             "ready_count": ready_count,
             "total_count": total_count,
             "force_sync": force_sync,
+            "auto_play_pending": self.auto_play_pending,
             "queue": self.queue,
         }
 
@@ -386,6 +388,42 @@ async def broadcast(message: dict):
         state.clients.pop(ws, None)
 
 
+async def maybe_trigger_all_ready_autoplay():
+    if not state.auto_play_pending or not state.track_url:
+        return
+    ready_count, total_count = state.readiness_counts()
+    if total_count > 0 and ready_count == total_count:
+        state.auto_play_pending = False
+        state.is_playing = True
+        state.anchor_position_sec = 0.0
+        state.anchor_server_ms = server_now_ms() + FUTURE_START_DELAY_MS
+        await broadcast(state.to_payload())
+
+
+async def advance_queue(auto_play: bool = True) -> bool:
+    item = state.pop_next_queue_item()
+    if not item:
+        return False
+    state.track_url = item["url"]
+    state.track_name = item["name"]
+    state.is_playing = False
+    state.auto_play_pending = auto_play
+    state.anchor_position_sec = 0.0
+    state.anchor_server_ms = server_now_ms()
+    state.reset_client_readiness()
+    await broadcast(state.to_queue_payload())
+    await broadcast(
+        {
+            "type": "load_track",
+            "track_url": item["url"],
+            "track_name": item["name"],
+            "auto_play": auto_play,
+        }
+    )
+    await broadcast(state.to_payload())
+    return True
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index():
     return FileResponse(str(STATIC_DIR / "index.html"))
@@ -423,6 +461,7 @@ async def delete_track(filename: str):
         state.track_url = None
         state.track_name = None
         state.is_playing = False
+        state.auto_play_pending = False
         state.anchor_position_sec = 0.0
         state.anchor_server_ms = server_now_ms()
         state.reset_client_readiness()
@@ -490,6 +529,7 @@ async def upload_track(file: UploadFile = File(...)):
         state.track_url = uploaded_url
         state.track_name = safe_name
         state.is_playing = False
+        state.auto_play_pending = False
         state.anchor_position_sec = 0.0
         state.anchor_server_ms = server_now_ms()
         state.reset_client_readiness()
@@ -535,6 +575,7 @@ async def import_url(payload: ImportUrlRequest):
         state.track_url = imported_url
         state.track_name = filename
         state.is_playing = False
+        state.auto_play_pending = False
         state.anchor_position_sec = 0.0
         state.anchor_server_ms = server_now_ms()
         state.reset_client_readiness()
@@ -621,6 +662,7 @@ async def websocket_endpoint(ws: WebSocket):
                         client["ready_for"] = None
                     await broadcast(state.to_clients_payload())
                     await broadcast(state.to_sync_summary_payload())
+                    await maybe_trigger_all_ready_autoplay()
 
             elif msg_type == "sync_report":
                 client = state.clients.get(ws)
@@ -665,9 +707,18 @@ async def websocket_endpoint(ws: WebSocket):
                     state.track_url = url
                     state.track_name = name or os.path.basename(url)
                     state.is_playing = False
+                    state.auto_play_pending = False
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
                     state.reset_client_readiness()
+                    await broadcast(
+                        {
+                            "type": "load_track",
+                            "track_url": state.track_url,
+                            "track_name": state.track_name,
+                            "auto_play": False,
+                        }
+                    )
                     await broadcast(state.to_payload())
 
             elif msg_type == "queue_add":
@@ -702,27 +753,49 @@ async def websocket_endpoint(ws: WebSocket):
                     state.track_url = item["url"]
                     state.track_name = item["name"]
                     state.is_playing = False
+                    state.auto_play_pending = False
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
                     state.reset_client_readiness()
                     await broadcast(state.to_queue_payload())
+                    await broadcast(
+                        {
+                            "type": "load_track",
+                            "track_url": state.track_url,
+                            "track_name": state.track_name,
+                            "auto_play": False,
+                        }
+                    )
                     await broadcast(state.to_payload())
 
             elif msg_type == "play_next":
-                item = state.pop_next_queue_item()
-                if item:
-                    state.track_url = item["url"]
-                    state.track_name = item["name"]
-                    state.is_playing = False
-                    state.anchor_position_sec = 0.0
-                    state.anchor_server_ms = server_now_ms()
-                    state.reset_client_readiness()
-                    await broadcast(state.to_queue_payload())
-                    await broadcast(state.to_payload())
+                await advance_queue(auto_play=True)
+
+            elif msg_type == "track_ended":
+                ended_url = msg.get("track_url")
+                if ended_url and ended_url == state.track_url and state.is_playing:
+                    if not await advance_queue(auto_play=True):
+                        state.is_playing = False
+                        state.auto_play_pending = False
+                        state.anchor_server_ms = server_now_ms()
+                        await broadcast(state.to_payload())
 
             elif msg_type == "play":
                 if not state.track_url:
                     continue
+                ready_count, total_count = state.readiness_counts()
+                if total_count > 0 and ready_count < total_count:
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "type": "waiting_ready",
+                                "ready_count": ready_count,
+                                "total_count": total_count,
+                            }
+                        )
+                    )
+                    continue
+                state.auto_play_pending = False
                 target_start_ms = server_now_ms() + FUTURE_START_DELAY_MS
                 pos = float(msg.get("position_sec", state.get_current_position_sec()))
                 state.is_playing = True
@@ -771,10 +844,12 @@ async def websocket_endpoint(ws: WebSocket):
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
         await broadcast(state.to_sync_summary_payload())
+        await maybe_trigger_all_ready_autoplay()
     except Exception:
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
         await broadcast(state.to_sync_summary_payload())
+        await maybe_trigger_all_ready_autoplay()
 
 
 if __name__ == "__main__":

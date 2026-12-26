@@ -229,6 +229,42 @@
       border-radius: 999px;
       font-variant-numeric: tabular-nums;
     }
+    .ready-pill.all-ready {
+      color: var(--green);
+      border-color: var(--green);
+      background: var(--green-soft);
+    }
+    .ready-action-row {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+    button.ready-btn {
+      min-width: 160px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    button.ready-btn.is-ready {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
     .progress-wrap {
       display: flex;
       align-items: center;
@@ -702,6 +738,10 @@
         <span id="readyCount" class="ready-pill">0 / 1 Ready</span>
       </div>
 
+      <div id="readyActionRow" class="ready-action-row hidden">
+        <button id="readyBtn" type="button" class="ready-btn" disabled>Loading...</button>
+      </div>
+
       <div class="progress-wrap">
         <span id="currentTime">0:00</span>
         <input id="seekBar" type="range" min="0" max="100" step="0.1" value="0" />
@@ -814,6 +854,8 @@
     const connDot = document.getElementById("connDot");
     const clientCountEl = document.getElementById("clientCount");
     const readyCountEl = document.getElementById("readyCount");
+    const readyActionRowEl = document.getElementById("readyActionRow");
+    const readyBtn = document.getElementById("readyBtn");
     const syncMetricsEl = document.getElementById("syncMetrics");
     const unlockBanner = document.getElementById("unlockBanner");
     const joinBtn = document.getElementById("joinBtn");
@@ -1038,6 +1080,9 @@
     let pendingRawUrl = null;
     let loadingUrl = null;
     let reportedReadyUrl = null;
+    let autoPlayMode = false;
+    let lastReadyCount = 0;
+    let lastTotalCount = 1;
     let cachedTracks = [];
     let cachedQueue = [];
 
@@ -1302,16 +1347,61 @@
         ws.send(JSON.stringify({ type: "client_ready", track_url: trackUrl, ready }));
         reportedReadyUrl = ready ? trackUrl : null;
       }
+      updateReadyControls();
+    }
+
+    function updateReadyControls() {
+      const hasTrack = Boolean(roomState && roomState.track_url);
+      const isPlaying = Boolean(roomState && roomState.is_playing);
+      const allReady = lastTotalCount > 0 && lastReadyCount >= lastTotalCount;
+      readyCountEl.classList.toggle("all-ready", hasTrack && allReady);
+
+      // Gate Play button until all connected devices report ready (allow resuming locally when stopped)
+      if (!hasTrack) {
+        playBtn.disabled = true;
+      } else if (isPlaying && localStopped) {
+        playBtn.disabled = false;
+      } else if (!isPlaying) {
+        playBtn.disabled = !allReady;
+      } else {
+        playBtn.disabled = false;
+      }
+
+      if (!hasTrack || isPlaying) {
+        readyActionRowEl.classList.add("hidden");
+        return;
+      }
+
+      readyActionRowEl.classList.remove("hidden");
+      const isLoaded = activeBufferUrl === roomState.track_url && Boolean(activeBuffer);
+      const isMarkedReady = reportedReadyUrl === roomState.track_url;
+
+      if (!isLoaded) {
+        readyBtn.disabled = true;
+        readyBtn.className = "ready-btn";
+        readyBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>Loading...</span>`;
+      } else if (isMarkedReady) {
+        readyBtn.disabled = true;
+        readyBtn.className = "ready-btn is-ready";
+        readyBtn.textContent = "✓ Ready";
+      } else {
+        readyBtn.disabled = false;
+        readyBtn.className = "ready-btn";
+        readyBtn.textContent = "Ready";
+      }
     }
 
     function updateRoomCounts(msg) {
       const total = msg.total_count !== undefined ? msg.total_count : msg.client_count;
       if (total !== undefined) {
+        lastTotalCount = total;
         clientCountEl.textContent = `${total} connected`;
       }
       if (msg.ready_count !== undefined && total !== undefined) {
+        lastReadyCount = msg.ready_count;
         readyCountEl.textContent = `${msg.ready_count} / ${total} Ready`;
       }
+      updateReadyControls();
     }
 
     function sendPing() {
@@ -1343,7 +1433,18 @@
 
         seekBar.max = decoded.duration;
         durationTimeEl.textContent = formatTime(decoded.duration);
-        sendClientReady(url, true);
+
+        // For auto-play queue transitions (or joining an already playing track),
+        // automatically report ready as soon as decode finishes.
+        // For manual track selections, enable the Ready button for explicit user tap.
+        const shouldAutoReady = autoPlayMode || Boolean(roomState && (roomState.is_playing || roomState.auto_play_pending));
+        if (shouldAutoReady) {
+          sendClientReady(url, true);
+        } else {
+          reportedReadyUrl = null;
+          syncStatusEl.textContent = "Loaded — tap Ready";
+        }
+        updateReadyControls();
         renderTracks();
 
         if (roomState && roomState.track_url === url) {
@@ -1378,9 +1479,12 @@
       }
 
       if (activeBufferUrl === url && activeBuffer) {
-        if (reportedReadyUrl !== url) {
-          sendClientReady(url, true);
+        if (autoPlayMode || Boolean(roomState && (roomState.is_playing || roomState.auto_play_pending))) {
+          if (reportedReadyUrl !== url) {
+            sendClientReady(url, true);
+          }
         }
+        updateReadyControls();
         return;
       }
 
@@ -1393,7 +1497,8 @@
       pendingRawUrl = null;
       loadingUrl = url;
       sendClientReady(url, false);
-      syncStatusEl.textContent = "Downloading track...";
+      syncStatusEl.textContent = autoPlayMode ? "Auto-loading next track..." : "Downloading track...";
+      updateReadyControls();
 
       try {
         const res = await fetch(url);
@@ -1483,8 +1588,23 @@
           awaitingRecalibrateApply = true;
           syncStatusEl.textContent = "Recalibrating clocks...";
           burstCalibrateClock();
+        } else if (msg.type === "load_track") {
+          autoPlayMode = Boolean(msg.auto_play);
+          if (msg.track_url) {
+            trackTitleEl.textContent = msg.track_name || "Loading track...";
+            reportedReadyUrl = null;
+            preloadTrack(msg.track_url);
+          }
+          updateReadyControls();
+        } else if (msg.type === "waiting_ready") {
+          syncStatusEl.textContent = `Waiting for devices (${msg.ready_count} / ${msg.total_count} Ready)`;
         } else if (msg.type === "state") {
           roomState = msg;
+          if (msg.auto_play_pending) {
+            autoPlayMode = true;
+          } else if (msg.is_playing) {
+            autoPlayMode = false;
+          }
           if (Array.isArray(msg.queue)) {
             cachedQueue = msg.queue;
             renderQueue();
@@ -1492,6 +1612,7 @@
           updateRoomCounts(msg);
           applyRoomState(msg);
           renderTracks();
+          updateReadyControls();
         } else if (msg.type === "clients") {
           updateRoomCounts(msg);
         } else if (msg.type === "queue_updated") {
@@ -1519,7 +1640,7 @@
         return;
       }
 
-      if (reportedReadyUrl !== state.track_url) {
+      if (reportedReadyUrl !== state.track_url && (autoPlayMode || state.is_playing || state.auto_play_pending)) {
         sendClientReady(state.track_url, true);
       }
 
@@ -1535,7 +1656,16 @@
           seekBar.value = pausedPos;
           currentTimeEl.textContent = formatTime(pausedPos);
         }
-        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused";
+        if (state.auto_play_pending) {
+          syncStatusEl.textContent = `Waiting for all devices (${lastReadyCount} / ${lastTotalCount} Ready)...`;
+        } else if (reportedReadyUrl !== state.track_url) {
+          syncStatusEl.textContent = "Loaded — tap Ready";
+        } else if (lastReadyCount < lastTotalCount) {
+          syncStatusEl.textContent = `Waiting for others (${lastReadyCount} / ${lastTotalCount} Ready)`;
+        } else {
+          syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "All ready — press Play";
+        }
+        updateReadyControls();
         return;
       }
 
@@ -1596,11 +1726,15 @@
 
       src.onended = () => {
         if (sourceNode === src) {
+          const finishedUrl = activeBufferUrl;
           sourceNode = null;
           scheduledStartCtxTime = null;
           isSourcePlaying = false;
           awaitingRecalibrateApply = false;
-          syncStatusEl.textContent = "Track finished";
+          syncStatusEl.textContent = cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished";
+          if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
+            ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
+          }
         }
       };
 
@@ -1635,6 +1769,20 @@
     }
 
     setInterval(updatePlaybackUI, 80);
+
+    readyBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      if (roomState && roomState.track_url && activeBufferUrl === roomState.track_url && activeBuffer) {
+        sendClientReady(roomState.track_url, true);
+        if (lastReadyCount + 1 >= lastTotalCount) {
+          syncStatusEl.textContent = "All ready — press Play";
+        } else {
+          syncStatusEl.textContent = "Marked Ready — waiting for others";
+        }
+      }
+    });
 
     playBtn.addEventListener("click", async () => {
       if (!audioUnlocked) {
