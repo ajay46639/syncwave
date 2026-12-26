@@ -1,23 +1,47 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SyncWave — Local Multi-Device Audio Sync</title>
+  <title>SyncWave — Local Audio Sync</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <link rel="apple-touch-icon" href="/static/logo.png" />
   <style>
     :root {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --panel-soft: #f3f4f6;
+      --panel-border: #e5e7eb;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.1);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.11);
+      --green-text: #ffffff;
+      --amber: #d97706;
+      --danger: #dc2626;
+      --text: #111827;
+      --muted: #6b7280;
+      --shadow: 0 2px 12px rgba(17, 24, 39, 0.05);
+      --backdrop: rgba(17, 24, 39, 0.45);
+    }
+    [data-theme="dark"] {
       --bg: #0b0d12;
       --panel: #141824;
+      --panel-soft: #10131d;
       --panel-border: #23293d;
       --accent: #6c5ce7;
       --accent-hover: #7f70f5;
+      --accent-soft: rgba(108, 92, 231, 0.18);
       --green: #00d2a0;
-      --green-dark: #06211a;
+      --green-soft: rgba(0, 210, 160, 0.12);
+      --green-text: #06211a;
       --amber: #feca57;
+      --danger: #f87171;
       --text: #f1f3f9;
       --muted: #8b95b0;
+      --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      --backdrop: rgba(6, 8, 13, 0.78);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -27,121 +51,190 @@
       min-height: 100vh;
       display: flex;
       justify-content: center;
-      padding: 24px 16px;
+      padding: 18px 14px 40px;
+      transition: background 0.18s ease, color 0.18s ease;
     }
     .container {
       width: 100%;
-      max-width: 540px;
+      max-width: 600px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 14px;
     }
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
-      padding: 16px 20px;
-      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 12px 16px;
+      border-radius: 14px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       font-weight: 700;
-      font-size: 1.2rem;
+      font-size: 1.08rem;
+      min-width: 0;
     }
     .brand-logo {
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
       display: block;
       object-fit: cover;
       flex-shrink: 0;
     }
     .dot {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--amber);
-      box-shadow: 0 0 10px var(--amber);
+      flex-shrink: 0;
     }
     .dot.connected {
       background: var(--green);
-      box-shadow: 0 0 10px var(--green);
+      box-shadow: 0 0 0 3px var(--green-soft);
     }
-    .stats {
-      font-size: 0.8rem;
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .status-pill {
+      font-size: 0.75rem;
+      font-weight: 600;
       color: var(--muted);
-      text-align: right;
-      line-height: 1.4;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
     .card {
       background: var(--panel);
       border: 1px solid var(--panel-border);
-      border-radius: 16px;
-      padding: 20px;
+      box-shadow: var(--shadow);
+      border-radius: 14px;
+      padding: 18px;
     }
     .unlock-banner {
-      background: linear-gradient(135deg, #2b235a, #192138);
+      background: var(--accent-soft);
       border: 1px solid var(--accent);
       text-align: center;
+      padding: 16px;
     }
     .unlock-banner p {
-      font-size: 0.9rem;
-      color: #d2d7ea;
-      margin-bottom: 14px;
+      font-size: 0.88rem;
+      color: var(--text);
+      margin-bottom: 12px;
     }
     button {
       background: var(--accent);
-      color: white;
+      color: #ffffff;
       border: none;
-      padding: 11px 18px;
+      padding: 10px 16px;
       border-radius: 10px;
       font-weight: 600;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       cursor: pointer;
-      transition: background 0.15s, transform 0.1s, opacity 0.15s;
+      transition: background 0.15s, transform 0.08s, opacity 0.15s, border-color 0.15s;
     }
-    button:hover { background: var(--accent-hover); }
-    button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.52; cursor: not-allowed; }
     button.secondary {
-      background: #1f2538;
+      background: var(--panel-soft);
+      color: var(--text);
       border: 1px solid var(--panel-border);
     }
-    button.secondary:hover { background: #29314a; }
+    button.secondary:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--panel-soft);
+    }
     button.sync-btn {
-      background: rgba(0, 210, 160, 0.15);
+      background: var(--green-soft);
       color: var(--green);
       border: 1px solid var(--green);
     }
-    button.sync-btn:hover {
+    button.sync-btn:hover:not(:disabled) {
       background: var(--green);
-      color: var(--green-dark);
+      color: var(--green-text);
+    }
+    button.icon-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--panel-soft);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      font-size: 1rem;
+    }
+    button.icon-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--panel-soft);
+    }
+    .invite-btn {
+      padding: 7px 11px;
+      font-size: 0.78rem;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      white-space: nowrap;
+    }
+    .invite-btn:hover:not(:disabled) {
+      background: var(--accent);
+      color: #ffffff;
     }
     .now-playing {
       text-align: center;
     }
     .track-title {
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 700;
       margin-bottom: 6px;
       word-break: break-word;
     }
+    .player-meta-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      min-height: 22px;
+    }
     .sync-status {
       font-size: 0.82rem;
+      font-weight: 500;
       color: var(--green);
-      margin-bottom: 18px;
-      min-height: 18px;
+    }
+    .ready-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
     }
     .progress-wrap {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-bottom: 18px;
-      font-size: 0.8rem;
+      margin-bottom: 16px;
+      font-size: 0.78rem;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
@@ -154,24 +247,56 @@
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
     }
     .controls button {
-      min-width: 105px;
+      min-width: 92px;
+      flex: 0 1 auto;
+    }
+    .sync-drawer {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--panel-border);
+      text-align: left;
+    }
+    .sync-drawer summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+      padding: 2px 0;
+    }
+    .sync-drawer summary::-webkit-details-marker { display: none; }
+    .sync-drawer summary::after {
+      content: "▾";
+      font-size: 0.85rem;
+      transition: transform 0.15s;
+    }
+    .sync-drawer[open] summary::after {
+      transform: rotate(180deg);
+    }
+    .drawer-body {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
     .latency-wrap {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-top: 16px;
-      padding-top: 14px;
-      border-top: 1px solid var(--panel-border);
       font-size: 0.8rem;
       color: var(--muted);
     }
     .latency-wrap label {
       white-space: nowrap;
       font-weight: 600;
+      color: var(--text);
     }
     .latency-wrap span {
       min-width: 48px;
@@ -180,124 +305,51 @@
       color: var(--text);
       font-weight: 600;
     }
-    .latency-hint {
-      font-size: 0.74rem;
-      color: var(--muted);
-      margin-top: 6px;
-      text-align: center;
-      line-height: 1.4;
-    }
     .latency-scale {
       display: flex;
       justify-content: space-between;
       font-size: 0.7rem;
       color: var(--muted);
-      margin-top: 4px;
       padding: 0 2px;
     }
-    .latency-scale strong { color: var(--text); font-weight: 600; }
     .nudge-row {
       display: flex;
       justify-content: center;
       flex-wrap: wrap;
       gap: 6px;
-      margin-top: 10px;
     }
-    .sync-guide {
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: #10131d;
-      border: 1px solid var(--panel-border);
-      text-align: left;
-      font-size: 0.76rem;
+    .tuning-meta {
+      font-size: 0.74rem;
       color: var(--muted);
-      line-height: 1.45;
-      transition: border-color 0.25s, box-shadow 0.25s;
-    }
-    .sync-guide.highlight {
-      border-color: var(--green);
-      box-shadow: 0 0 0 1px rgba(0, 210, 160, 0.25);
-    }
-    .sync-guide-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text);
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .sync-guide ul {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      margin-bottom: 8px;
-    }
-    .sync-guide li strong {
-      color: var(--text);
-    }
-    .sync-compare {
-      font-size: 0.75rem;
-      color: var(--green);
-      margin-bottom: 6px;
-    }
-    .sync-compare.warn {
-      color: var(--amber);
-    }
-    .device-sync-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      margin-top: 4px;
-      border-top: 1px solid var(--panel-border);
-      padding-top: 6px;
-    }
-    .device-sync-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.73rem;
+      text-align: center;
       font-variant-numeric: tabular-nums;
-    }
-    .device-sync-item.self {
-      color: var(--text);
-      font-weight: 600;
-    }
-    .sync-note {
-      font-size: 0.69rem;
-      color: var(--muted);
-      margin-top: 6px;
-      opacity: 0.85;
     }
     .section-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      gap: 8px;
+      margin-bottom: 12px;
     }
     .section-header h3 {
-      font-size: 0.95rem;
+      font-size: 0.86rem;
+      font-weight: 700;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }
     .upload-label {
-      background: #1f2538;
+      background: var(--panel-soft);
       border: 1px solid var(--panel-border);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
-    .upload-label:hover { background: #29314a; }
+    .upload-label:hover { border-color: var(--accent); }
     #fileInput { display: none; }
     .upload-status {
       font-size: 0.78rem;
@@ -305,33 +357,32 @@
       margin-bottom: 10px;
       min-height: 16px;
     }
-    .upload-status:empty {
-      display: none;
-    }
+    .upload-status:empty { display: none; }
     .track-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      max-height: 240px;
+      gap: 7px;
+      max-height: 260px;
       overflow-y: auto;
     }
     .track-item {
-      padding: 11px 14px;
-      background: #10131d;
+      padding: 10px 12px;
+      background: var(--panel-soft);
       border: 1px solid var(--panel-border);
       border-radius: 10px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      font-size: 0.92rem;
+      gap: 8px;
+      font-size: 0.9rem;
+      transition: border-color 0.14s, background 0.14s;
     }
     .track-item:hover { border-color: var(--accent); }
     .track-item.active {
       border-color: var(--green);
-      background: rgba(0, 210, 160, 0.08);
+      background: var(--green-soft);
     }
     .track-name {
       flex: 1;
@@ -350,18 +401,18 @@
       padding: 4px 9px;
       font-size: 0.74rem;
       border-radius: 7px;
-      background: #1f2538;
+      background: var(--panel);
       border: 1px solid var(--panel-border);
       color: var(--text);
       font-weight: 600;
     }
-    button.mini-btn:hover {
+    button.mini-btn:hover:not(:disabled) {
       border-color: var(--accent);
-      background: #29314a;
+      background: var(--panel);
     }
-    button.mini-btn.danger:hover {
-      border-color: #ff6b6b;
-      color: #ff6b6b;
+    button.mini-btn.danger:hover:not(:disabled) {
+      border-color: var(--danger);
+      color: var(--danger);
     }
     .queue-index {
       font-size: 0.76rem;
@@ -375,16 +426,16 @@
       gap: 8px;
     }
     .queue-count {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
     .badge {
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 99px;
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 999px;
       background: var(--green);
-      color: var(--green-dark);
+      color: var(--green-text);
       font-weight: 700;
     }
     .import-box {
@@ -402,22 +453,20 @@
     }
     .import-input {
       flex: 1;
-      min-width: 180px;
-      background: #10131d;
+      min-width: 170px;
+      background: var(--panel-soft);
       border: 1px solid var(--panel-border);
-      border-radius: 8px;
+      border-radius: 9px;
       padding: 8px 11px;
       color: var(--text);
       font-size: 0.85rem;
       outline: none;
     }
-    .import-input:focus {
-      border-color: var(--accent);
-    }
+    .import-input:focus { border-color: var(--accent); }
     .import-btn {
       padding: 8px 12px;
       font-size: 0.82rem;
-      border-radius: 8px;
+      border-radius: 9px;
       white-space: nowrap;
     }
     .import-status {
@@ -437,7 +486,7 @@
       width: 100%;
       text-align: left;
       padding: 8px 11px;
-      background: #10131d;
+      background: var(--panel-soft);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
       color: var(--text);
@@ -450,7 +499,7 @@
     }
     .search-result-item:hover:not(:disabled) {
       border-color: var(--green);
-      background: rgba(0, 210, 160, 0.08);
+      background: var(--green-soft);
     }
     .search-result-title {
       flex: 1;
@@ -465,28 +514,10 @@
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
     }
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .invite-btn {
-      padding: 6px 11px;
-      font-size: 0.78rem;
-      border-radius: 8px;
-      background: rgba(108, 92, 231, 0.16);
-      color: #d7d2ff;
-      border: 1px solid var(--accent);
-      white-space: nowrap;
-    }
-    .invite-btn:hover {
-      background: var(--accent);
-      color: #ffffff;
-    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(6, 8, 13, 0.78);
+      background: var(--backdrop);
       backdrop-filter: blur(4px);
       display: flex;
       justify-content: center;
@@ -499,10 +530,10 @@
       max-width: 360px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
-      border-radius: 18px;
+      border-radius: 16px;
       padding: 20px;
       text-align: center;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.25);
     }
     .modal-header {
       display: flex;
@@ -510,12 +541,10 @@
       align-items: center;
       margin-bottom: 14px;
     }
-    .modal-header h3 {
-      font-size: 1rem;
-      font-weight: 700;
-    }
+    .modal-header h3 { font-size: 1rem; font-weight: 700; }
     .qr-frame {
       background: #ffffff;
+      border: 1px solid #e5e7eb;
       border-radius: 12px;
       padding: 10px;
       display: inline-flex;
@@ -537,7 +566,7 @@
     .invite-url-box {
       flex: 1;
       min-width: 0;
-      background: #10131d;
+      background: var(--panel-soft);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
       padding: 8px 10px;
@@ -555,6 +584,14 @@
       line-height: 1.4;
     }
     .hidden { display: none !important; }
+    @media (max-width: 480px) {
+      body { padding: 12px 10px 32px; }
+      header { padding: 10px 12px; }
+      .brand span { display: inline; font-size: 0.98rem; }
+      .card { padding: 14px; }
+      .controls button { flex: 1 1 40%; min-width: 0; }
+      .status-pill { font-size: 0.7rem; padding: 4px 8px; }
+    }
   </style>
 </head>
 <body>
@@ -562,15 +599,12 @@
     <header>
       <div class="brand">
         <img src="/static/logo.png" alt="SyncWave logo" class="brand-logo" />
-        <span>SyncWave LAN</span>
+        <span>SyncWave</span>
         <div id="connDot" class="dot" title="Connection status"></div>
       </div>
       <div class="header-right">
-        <div class="stats">
-          <div id="clientCount">1 device connected</div>
-          <div id="readyCount">0/1 devices ready</div>
-          <div id="syncMetrics">Clock offset: calibrating...</div>
-        </div>
+        <span id="clientCount" class="status-pill">1 connected</span>
+        <button id="themeToggleBtn" type="button" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
         <button id="inviteBtn" type="button" class="invite-btn" title="Show QR code to invite guests">Invite / QR</button>
       </div>
     </header>
@@ -586,20 +620,23 @@
         </div>
         <div class="invite-url-row">
           <div id="inviteUrlText" class="invite-url-box">Loading host URL...</div>
-          <button id="copyInviteBtn" type="button" class="mini-btn">Copy Link</button>
+          <button id="copyInviteBtn" type="button" class="mini-btn">Copy</button>
         </div>
-        <p class="invite-note">Guests can scan with their normal camera to join in the browser — no app install needed.</p>
+        <p class="invite-note">Scan with any phone camera to join directly in the browser.</p>
       </div>
     </div>
 
     <div id="unlockBanner" class="card unlock-banner">
-      <p>Browsers require one tap before synchronized audio can play automatically.</p>
+      <p>Tap once to unlock synchronized audio playback.</p>
       <button id="joinBtn">Join Sync Session</button>
     </div>
 
     <div class="card now-playing">
       <div id="trackTitle" class="track-title">No track selected</div>
-      <div id="syncStatus" class="sync-status">Ready</div>
+      <div class="player-meta-row">
+        <span id="syncStatus" class="sync-status">Ready</span>
+        <span id="readyCount" class="ready-pill">0 / 1 Ready</span>
+      </div>
 
       <div class="progress-wrap">
         <span id="currentTime">0:00</span>
@@ -614,38 +651,30 @@
         <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
       </div>
 
-      <div class="latency-wrap">
-        <label for="latencySlider">Latency Offset</label>
-        <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
-        <span id="latencyValue">0ms</span>
-      </div>
-      <div class="latency-scale">
-        <span><strong>◄ −100ms</strong> Earlier (if behind)</span>
-        <span>0ms</span>
-        <span>Later (if ahead) <strong>+100ms ►</strong></span>
-      </div>
-      <div class="nudge-row">
-        <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
-        <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
-        <button type="button" class="mini-btn" id="latencyResetBtn">Reset (0ms)</button>
-        <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
-        <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
-      </div>
-      <div id="latencyGuideText" class="latency-hint">Neutral — using pure network clock sync.</div>
-
-      <div id="syncGuideBox" class="sync-guide">
-        <div class="sync-guide-title">
-          <span>Sync Direction Guide</span>
-          <span id="myDeviceLabel" style="color:var(--green);font-weight:600;">Connecting...</span>
+      <details id="syncDrawer" class="sync-drawer">
+        <summary>Sync Tuning &amp; Audio Settings</summary>
+        <div class="drawer-body">
+          <div class="latency-wrap">
+            <label for="latencySlider">Latency Offset</label>
+            <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
+            <span id="latencyValue">0ms</span>
+          </div>
+          <div class="latency-scale">
+            <span>◄ −100ms Earlier</span>
+            <span>0ms</span>
+            <span>Later +100ms ►</span>
+          </div>
+          <div class="nudge-row">
+            <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
+            <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
+            <button type="button" class="mini-btn" id="latencyResetBtn">Reset</button>
+            <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
+            <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
+          </div>
+          <div id="latencyGuideText" class="tuning-meta">Neutral — using network clock sync.</div>
+          <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
         </div>
-        <ul>
-          <li>• Sounds <strong>BEHIND</strong> (late / Bluetooth)? Slide <strong>LEFT (−)</strong> or tap <strong>−10ms</strong>.</li>
-          <li>• Sounds <strong>AHEAD</strong> (early)? Slide <strong>RIGHT (+)</strong> or tap <strong>+10ms</strong>.</li>
-        </ul>
-        <div id="syncCompareText" class="sync-compare"></div>
-        <ul id="deviceSyncList" class="device-sync-list"></ul>
-        <div class="sync-note">Tip: Clock sync aligns Wi-Fi time only; use Latency Offset to match speaker/Bluetooth output delay.</div>
-      </div>
+      </details>
     </div>
 
     <div class="card">
@@ -671,7 +700,7 @@
             id="importInput"
             class="import-input"
             type="text"
-            placeholder="Paste audio/video URL or search song..."
+            placeholder="Paste URL or search song..."
           />
           <button id="importUrlBtn" type="button" class="import-btn">Import URL</button>
           <button id="searchSongBtn" type="button" class="import-btn secondary">Search</button>
@@ -685,6 +714,30 @@
   </div>
 
   <script>
+    const THEME_KEY = "syncwave_theme";
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+
+    function applyTheme(theme) {
+      const next = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      themeToggleBtn.textContent = next === "dark" ? "☀️" : "🌙";
+      themeToggleBtn.title = next === "dark" ? "Switch to light mode" : "Switch to dark mode";
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch (e) {}
+    }
+
+    let initialTheme = "light";
+    try {
+      initialTheme = localStorage.getItem(THEME_KEY) || "light";
+    } catch (e) {}
+    applyTheme(initialTheme);
+
+    themeToggleBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(cur === "dark" ? "light" : "dark");
+    });
+
     const connDot = document.getElementById("connDot");
     const clientCountEl = document.getElementById("clientCount");
     const readyCountEl = document.getElementById("readyCount");
@@ -704,10 +757,6 @@
     const latencyValueEl = document.getElementById("latencyValue");
     const latencyResetBtn = document.getElementById("latencyResetBtn");
     const latencyGuideTextEl = document.getElementById("latencyGuideText");
-    const syncGuideBoxEl = document.getElementById("syncGuideBox");
-    const myDeviceLabelEl = document.getElementById("myDeviceLabel");
-    const syncCompareTextEl = document.getElementById("syncCompareText");
-    const deviceSyncListEl = document.getElementById("deviceSyncList");
     const nudgeButtons = document.querySelectorAll(".nudge-btn");
     const queueListEl = document.getElementById("queueList");
     const queueCountEl = document.getElementById("queueCount");
@@ -733,7 +782,7 @@
       inviteModal.classList.remove("hidden");
       inviteQrImg.src = `/api/qr?t=${Date.now()}`;
       inviteUrlTextEl.textContent = "Loading host URL...";
-      copyInviteBtn.textContent = "Copy Link";
+      copyInviteBtn.textContent = "Copy";
       try {
         const res = await fetch("/api/info");
         const data = await res.json();
@@ -774,7 +823,7 @@
         copyInviteBtn.textContent = "Copied!";
       }
       setTimeout(() => {
-        copyInviteBtn.textContent = "Copy Link";
+        copyInviteBtn.textContent = "Copy";
       }, 1800);
     });
 
@@ -844,7 +893,7 @@
           setImportStatus("No results found.", "var(--amber)");
           return;
         }
-        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — click one to import.`, "var(--green)");
+        setImportStatus(`Found ${results.length} result${results.length === 1 ? "" : "s"} — tap one to import.`, "var(--green)");
         results.slice(0, 5).forEach((item) => {
           const li = document.createElement("li");
           const btn = document.createElement("button");
@@ -901,7 +950,6 @@
     let myClientLabel = "This device";
     let syncedDevices = [];
     let syncReportTimer = null;
-    let guideHighlightTimer = null;
 
     // Preloaded Web Audio state
     let activeBuffer = null;
@@ -926,18 +974,18 @@
         latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
       }
     } catch (e) {}
+
     function updateLatencyUI() {
       const signed = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
       latencySlider.value = String(latencyOffsetMs);
       latencyValueEl.textContent = signed;
       if (latencyOffsetMs === 0) {
-        latencyGuideTextEl.textContent = "Neutral — using pure network clock sync.";
+        latencyGuideTextEl.textContent = "Neutral — using network clock sync.";
       } else if (latencyOffsetMs < 0) {
-        latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (pulls audio forward if this device sounded behind/late).`;
+        latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (if behind/Bluetooth).`;
       } else {
-        latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (pushes audio back if this device sounded ahead/early).`;
+        latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (if ahead/early).`;
       }
-      renderSyncSummary();
     }
 
     function sendSyncReport() {
@@ -958,76 +1006,6 @@
         syncReportTimer = null;
         sendSyncReport();
       }, 150);
-    }
-
-    function highlightSyncGuide() {
-      syncGuideBoxEl.classList.add("highlight");
-      if (guideHighlightTimer) clearTimeout(guideHighlightTimer);
-      guideHighlightTimer = setTimeout(() => {
-        syncGuideBoxEl.classList.remove("highlight");
-        guideHighlightTimer = null;
-      }, 6000);
-    }
-
-    function renderSyncSummary() {
-      myDeviceLabelEl.textContent = myClientId ? `You: ${myClientLabel}` : "Connecting...";
-      deviceSyncListEl.innerHTML = "";
-
-      if (!syncedDevices.length) {
-        syncCompareTextEl.className = "sync-compare";
-        syncCompareTextEl.textContent = "Waiting for device sync stats...";
-        return;
-      }
-
-      const others = syncedDevices.filter((d) => d.id !== myClientId);
-      const myRtt = isFinite(bestRttMs) ? bestRttMs : null;
-
-      if (myRtt !== null && myRtt > 40) {
-        syncCompareTextEl.className = "sync-compare warn";
-        syncCompareTextEl.textContent = `High Wi-Fi RTT (${myRtt.toFixed(1)}ms) on this device — tap ⟳ Sync Now for a cleaner clock sample.`;
-      } else if (others.length === 0) {
-        syncCompareTextEl.className = "sync-compare";
-        syncCompareTextEl.textContent = "Only this device connected. Open on a second device to compare offsets.";
-      } else {
-        const avgOtherLatency =
-          others.reduce((sum, d) => sum + (Number(d.latency_offset_ms) || 0), 0) / others.length;
-        const delta = Math.round(latencyOffsetMs - avgOtherLatency);
-        syncCompareTextEl.className = "sync-compare";
-        if (delta === 0) {
-          syncCompareTextEl.textContent =
-            "Same manual offset as other devices — if you hear an echo, slide LEFT (−) if behind or RIGHT (+) if ahead.";
-        } else if (delta < 0) {
-          syncCompareTextEl.textContent =
-            `Compared to other devices' slider avg (${Math.round(avgOtherLatency)}ms), this device is shifted ${Math.abs(delta)}ms earlier.`;
-        } else {
-          syncCompareTextEl.textContent =
-            `Compared to other devices' slider avg (${Math.round(avgOtherLatency)}ms), this device is shifted ${delta}ms later.`;
-        }
-      }
-
-      syncedDevices.forEach((d) => {
-        const li = document.createElement("li");
-        const isSelf = d.id === myClientId;
-        li.className = "device-sync-item" + (isSelf ? " self" : "");
-
-        const left = document.createElement("span");
-        left.textContent = isSelf ? `${d.label} (You)` : d.label;
-
-        const right = document.createElement("span");
-        const rttNum = typeof d.best_rtt_ms === "number" ? d.best_rtt_ms : null;
-        let rttLabel = "RTT --";
-        if (rttNum !== null) {
-          const quality = rttNum <= 15 ? "Excellent" : rttNum <= 40 ? "Good" : "Noisy";
-          rttLabel = `RTT ${rttNum.toFixed(1)}ms (${quality})`;
-        }
-        const lat = Number(d.latency_offset_ms) || 0;
-        const latText = `${lat > 0 ? "+" : ""}${lat}ms`;
-        right.textContent = `${rttLabel} · Offset ${latText}`;
-
-        li.appendChild(left);
-        li.appendChild(right);
-        deviceSyncListEl.appendChild(li);
-      });
     }
 
     updateLatencyUI();
@@ -1060,7 +1038,6 @@
       if (ctx.state === "suspended") {
         await ctx.resume().catch(() => {});
       }
-      // Play a silent 1-sample buffer to unlock mobile browsers
       try {
         const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
         const src = ctx.createBufferSource();
@@ -1071,7 +1048,6 @@
       audioUnlocked = true;
       unlockBanner.classList.add("hidden");
 
-      // If a track finished downloading before AudioContext was ready, decode it now
       if (pendingRawBuffer && pendingRawUrl && roomState && roomState.track_url === pendingRawUrl) {
         await decodePendingBuffer(pendingRawUrl, pendingRawBuffer);
       }
@@ -1117,10 +1093,10 @@
     function updateRoomCounts(msg) {
       const total = msg.total_count !== undefined ? msg.total_count : msg.client_count;
       if (total !== undefined) {
-        clientCountEl.textContent = `${total} device${total === 1 ? "" : "s"} connected`;
+        clientCountEl.textContent = `${total} connected`;
       }
       if (msg.ready_count !== undefined && total !== undefined) {
-        readyCountEl.textContent = `${msg.ready_count}/${total} devices ready`;
+        readyCountEl.textContent = `${msg.ready_count} / ${total} Ready`;
       }
     }
 
@@ -1141,7 +1117,7 @@
       const ctx = ensureAudioContext();
       if (!ctx) return false;
       try {
-        syncStatusEl.textContent = "Decoding track into memory...";
+        syncStatusEl.textContent = "Decoding track...";
         const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
         if (roomState && roomState.track_url !== url) return false;
 
@@ -1161,13 +1137,12 @@
         }
         return true;
       } catch (e) {
-        // Keep raw buffer so we can retry after user gesture if browser required unlock first
         pendingRawBuffer = arrayBuf;
         pendingRawUrl = url;
         loadingUrl = null;
         syncStatusEl.textContent = audioUnlocked
           ? "Failed to decode audio file"
-          : "Tap 'Join Sync Session' to finish loading audio";
+          : "Tap 'Join Sync Session' to load audio";
         sendClientReady(url, false);
         return false;
       }
@@ -1204,7 +1179,7 @@
       pendingRawUrl = null;
       loadingUrl = url;
       sendClientReady(url, false);
-      syncStatusEl.textContent = "Downloading full track to RAM...";
+      syncStatusEl.textContent = "Downloading track...";
 
       try {
         const res = await fetch(url);
@@ -1249,10 +1224,8 @@
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;
-          renderSyncSummary();
         } else if (msg.type === "sync_summary") {
           syncedDevices = Array.isArray(msg.devices) ? msg.devices : [];
-          renderSyncSummary();
         } else if (msg.type === "pong") {
           const recvMs = nowMs();
           const sendMs = msg.client_send_ms;
@@ -1268,10 +1241,10 @@
             improved = true;
             scheduleSyncReport();
           }
-          syncMetricsEl.textContent = `Best RTT: ${bestRttMs.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+          if (syncMetricsEl) {
+            syncMetricsEl.textContent = `Best RTT: ${bestRttMs.toFixed(1)}ms | Offset: ${clockOffsetMs.toFixed(1)}ms`;
+          }
 
-          // If a manual recalibration improved our clock offset during a future-start countdown,
-          // re-schedule on the hardware clock before playback begins.
           if (
             improved &&
             awaitingRecalibrateApply &&
@@ -1286,8 +1259,7 @@
           }
         } else if (msg.type === "recalibrate") {
           awaitingRecalibrateApply = true;
-          highlightSyncGuide();
-          syncStatusEl.textContent = "Recalibrating clocks (10-ping burst)...";
+          syncStatusEl.textContent = "Recalibrating clocks...";
           burstCalibrateClock();
         } else if (msg.type === "state") {
           roomState = msg;
@@ -1340,13 +1312,13 @@
           seekBar.value = pausedPos;
           currentTimeEl.textContent = formatTime(pausedPos);
         }
-        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused (Ready)";
+        syncStatusEl.textContent = state.force_sync ? "Force Synced (Paused)" : "Paused";
         return;
       }
 
       if (!audioUnlocked) {
         stopCurrentSource();
-        syncStatusEl.textContent = "Playing on room — tap 'Join Sync Session' above!";
+        syncStatusEl.textContent = "Playing — tap 'Join Sync Session'";
         return;
       }
 
@@ -1423,7 +1395,7 @@
           activeBuffer.duration,
           scheduledStartOffsetSec + (audioCtx.currentTime - scheduledStartCtxTime)
         );
-        syncStatusEl.textContent = roomState.force_sync ? "Force Synced (Live)" : "Synced (Live)";
+        syncStatusEl.textContent = roomState.force_sync ? "Force Synced" : "Synced";
         if (!isSeeking) {
           seekBar.value = pos;
           currentTimeEl.textContent = formatTime(pos);
@@ -1431,7 +1403,6 @@
       }
     }
 
-    // UI-only refresh timer for countdown and progress bar (never triggers audio start)
     setInterval(updatePlaybackUI, 80);
 
     playBtn.addEventListener("click", async () => {
@@ -1475,7 +1446,7 @@
       if (ws && ws.readyState === WebSocket.OPEN) {
         syncNowBtn.disabled = true;
         syncNowBtn.textContent = "Syncing...";
-        syncStatusEl.textContent = "Requesting server-wide re-sync...";
+        syncStatusEl.textContent = "Re-syncing...";
         ws.send(JSON.stringify({ type: "sync_now" }));
         setTimeout(() => {
           syncNowBtn.disabled = false;
@@ -1546,7 +1517,7 @@
         li.className = "track-item";
         li.style.color = "var(--muted)";
         li.style.cursor = "default";
-        li.textContent = "Queue is empty. Upload a song or click + Queue below.";
+        li.textContent = "Queue is empty. Click + Queue on any song below.";
         queueListEl.appendChild(li);
         return;
       }
@@ -1602,7 +1573,7 @@
         li.className = "track-item";
         li.style.color = "var(--muted)";
         li.style.cursor = "default";
-        li.textContent = "No tracks yet. Upload an audio file above!";
+        li.textContent = "No tracks yet. Upload or import audio above.";
         trackListEl.appendChild(li);
         return;
       }
@@ -1630,12 +1601,12 @@
         queueBtn.type = "button";
         queueBtn.className = "mini-btn";
         queueBtn.textContent = "+ Queue";
-        queueBtn.title = "Add to Up Next queue without interrupting playback";
+        queueBtn.title = "Add to Up Next queue";
         queueBtn.onclick = (e) => {
           e.stopPropagation();
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
-            showUploadStatus(`Added "${t.name}" to Up Next queue.`, false, 2500);
+            showUploadStatus(`Queued "${t.name}".`, false, 2000);
           }
         };
         actions.appendChild(queueBtn);
@@ -1682,8 +1653,8 @@
         const data = await res.json();
         showUploadStatus(
           data.selected
-            ? `Uploaded "${data.name}" — ready to play.`
-            : `Uploaded "${data.name}" & added to Up Next queue (playback uninterrupted).`
+            ? `Uploaded "${data.name}".`
+            : `Uploaded "${data.name}" & added to queue.`
         );
       } catch (err) {
         showUploadStatus("Upload failed. Please try again.", true);
