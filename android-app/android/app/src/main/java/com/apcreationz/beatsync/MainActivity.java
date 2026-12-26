@@ -3,9 +3,15 @@ package com.apcreationz.beatsync;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
-import androidx.activity.EdgeToEdge;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.yausername.ffmpeg.FFmpeg;
@@ -24,7 +30,32 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(BeatSyncHostPlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+
+        // Keep WebView safely inside system bars and camera notch / display cutout on all Android versions.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        insetsController.setAppearanceLightStatusBars(true);
+        insetsController.setAppearanceLightNavigationBars(true);
+
+        View contentRoot = findViewById(android.R.id.content);
+        if (contentRoot != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, windowInsets) -> {
+                Insets bars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
+            ViewCompat.requestApplyInsets(contentRoot);
+        }
+
+        // Tag WebView User-Agent so any page loaded in the APK (127.0.0.1 or guest LAN URL) knows it is native.
+        WebSettings webSettings = getBridge().getWebView().getSettings();
+        String ua = webSettings.getUserAgentString();
+        if (ua != null && !ua.contains("SyncWaveApp")) {
+            webSettings.setUserAgentString(ua + " SyncWaveApp");
+        }
 
         // Initialize embedded yt-dlp and ffmpeg on a background thread so UI stays responsive.
         Executors.newSingleThreadExecutor().execute(() -> {

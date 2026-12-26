@@ -57,8 +57,12 @@
       min-height: 100vh;
       display: flex;
       justify-content: center;
-      padding: 14px 12px calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + env(safe-area-inset-bottom, 0px));
+      padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + env(safe-area-inset-bottom, 0px));
       transition: background 0.18s ease, color 0.18s ease;
+    }
+    html.native-app body {
+      padding-top: max(env(safe-area-inset-top, 0px), 12px);
+      padding-bottom: calc(var(--bottom-nav-h) + var(--mini-player-h) + 28px + max(env(safe-area-inset-bottom, 0px), 16px));
     }
     .container {
       width: 100%;
@@ -69,24 +73,28 @@
     }
     header {
       position: sticky;
-      top: 10px;
+      top: calc(8px + env(safe-area-inset-top, 0px));
       z-index: 40;
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
       background: var(--panel);
       border: 1px solid var(--panel-border);
       box-shadow: var(--shadow);
-      padding: 10px 14px;
+      padding: 10px 12px;
       border-radius: 14px;
+    }
+    html.native-app header {
+      top: max(env(safe-area-inset-top, 0px), 8px);
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       font-weight: 700;
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       min-width: 0;
     }
     .brand-logo {
@@ -970,12 +978,73 @@
       border: 1px solid var(--panel-border);
       color: var(--muted);
     }
+    html.native-app .mini-player-dock {
+      bottom: calc(var(--bottom-nav-h) + max(env(safe-area-inset-bottom, 0px), 16px));
+    }
+    html.native-app .bottom-nav {
+      height: calc(var(--bottom-nav-h) + max(env(safe-area-inset-bottom, 0px), 16px));
+      padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+    }
+    .tab-app-content {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .app-only-gate {
+      text-align: center;
+      padding: 28px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .app-only-gate h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .app-only-gate p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.45;
+      max-width: 340px;
+    }
+    .app-only-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      margin-bottom: 2px;
+    }
+    .app-only-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
     .hidden { display: none !important; }
     @media (max-width: 480px) {
-      .brand span.brand-title { font-size: 0.96rem; }
-      .status-pill { font-size: 0.68rem; padding: 4px 7px; }
+      header { padding: 9px 10px; gap: 6px; }
+      .brand { gap: 5px; }
+      .brand-logo { width: 24px; height: 24px; }
+      .brand span.brand-title { font-size: 0.92rem; }
+      .version-badge { font-size: 0.6rem; padding: 1px 5px; }
+      .header-right { gap: 5px; }
+      .status-pill { font-size: 0.66rem; padding: 4px 7px; }
+      button.icon-btn { width: 30px; height: 30px; font-size: 0.88rem; }
+      .invite-btn { padding: 5px 8px; font-size: 0.72rem; }
       .controls button { flex: 1 1 40%; min-width: 0; }
       .card { padding: 14px; }
+    }
+    @media (max-width: 370px) {
+      header { justify-content: center; }
+      .brand, .header-right { justify-content: center; }
     }
   </style>
 </head>
@@ -1023,94 +1092,131 @@
         <div class="app-banner-sub">Host rooms offline, scan QR codes, and use native features.</div>
       </div>
       <div class="app-banner-actions">
-        <a id="appDownloadLink" class="apk-link-btn" href="/download/syncwave-v2.2.0.apk" download="syncwave-v2.2.0.apk">Get APK</a>
+        <a id="appDownloadLink" class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download App</a>
         <button id="dismissAppBannerBtn" type="button" class="mini-btn" aria-label="Dismiss">×</button>
       </div>
     </div>
 
+    <input id="fileInput" type="file" accept="audio/*" />
+
     <!-- TAB 1: HOME (Unified Search, URL Import & Upload) -->
     <section id="tab-home" class="tab-panel active" role="tabpanel">
-      <div class="card">
-        <div class="section-header">
-          <h2>Search &amp; Add Music</h2>
-          <label class="upload-label" for="fileInput">+ Upload Audio</label>
-          <input id="fileInput" type="file" accept="audio/*" />
+      <div class="tab-app-content">
+        <div class="card">
+          <div class="section-header">
+            <h2>Search &amp; Add Music</h2>
+            <label class="upload-label" for="fileInput">+ Upload Audio</label>
+          </div>
+          <div class="search-row">
+            <input
+              id="importInput"
+              class="text-input"
+              type="text"
+              placeholder="Search local songs, online, or paste URL..."
+            />
+            <button id="searchSongBtn" type="button" class="secondary">Search Online</button>
+            <button id="importUrlBtn" type="button">Import URL</button>
+          </div>
+          <div id="importStatus" class="import-status"></div>
+          <div id="uploadStatus" class="upload-status"></div>
+          <ul id="searchResults" class="search-results"></ul>
         </div>
-        <div class="search-row">
-          <input
-            id="importInput"
-            class="text-input"
-            type="text"
-            placeholder="Search local songs, online, or paste URL..."
-          />
-          <button id="searchSongBtn" type="button" class="secondary">Search Online</button>
-          <button id="importUrlBtn" type="button">Import URL</button>
+
+        <div class="card">
+          <div class="section-header">
+            <h3 id="homeLocalTitle">Local Songs</h3>
+            <span id="homeLocalCount" class="queue-count">0 songs</span>
+          </div>
+          <ul id="homeTrackList" class="track-list"></ul>
         </div>
-        <div id="importStatus" class="import-status"></div>
-        <div id="uploadStatus" class="upload-status"></div>
-        <ul id="searchResults" class="search-results"></ul>
       </div>
 
-      <div class="card">
-        <div class="section-header">
-          <h3 id="homeLocalTitle">Local Songs</h3>
-          <span id="homeLocalCount" class="queue-count">0 songs</span>
+      <div class="card app-only-gate hidden">
+        <div class="app-only-icon">🎵</div>
+        <h2>Available in the SyncWave Android App</h2>
+        <p>Search songs online, import links directly, and keep your music library synced offline inside the Android app.</p>
+        <div class="app-only-actions">
+          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
+          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
         </div>
-        <ul id="homeTrackList" class="track-list"></ul>
       </div>
     </section>
 
     <!-- TAB 2: LIBRARY (All Songs, Liked Songs, Search & Sort) -->
     <section id="tab-library" class="tab-panel" role="tabpanel">
-      <div class="card">
-        <div class="section-header">
-          <h2>Library</h2>
-          <div class="header-actions">
-            <button id="scanPhoneMusicBtn" type="button" class="mini-btn hidden">Scan Phone Music</button>
-            <span id="libraryCount" class="queue-count">0 songs</span>
+      <div class="tab-app-content">
+        <div class="card">
+          <div class="section-header">
+            <h2>Library</h2>
+            <div class="header-actions">
+              <button id="scanPhoneMusicBtn" type="button" class="mini-btn hidden">Scan Phone Music</button>
+              <span id="libraryCount" class="queue-count">0 songs</span>
+            </div>
           </div>
+          <div class="library-tools">
+            <input
+              id="librarySearchInput"
+              class="text-input"
+              type="text"
+              placeholder="Search library songs..."
+            />
+            <select id="librarySortSelect" class="sort-select" aria-label="Sort library songs">
+              <option value="name">Name (A–Z)</option>
+              <option value="date_desc">Date (Newest)</option>
+              <option value="date_asc">Date (Oldest)</option>
+              <option value="size_desc">Size (Largest)</option>
+              <option value="size_asc">Size (Smallest)</option>
+            </select>
+          </div>
+          <div class="chip-row">
+            <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
+            <button id="filterLikedBtn" type="button" class="filter-chip">♥ Liked (<span id="likedCount">0</span>)</button>
+          </div>
+          <ul id="trackList" class="track-list"></ul>
         </div>
-        <div class="library-tools">
-          <input
-            id="librarySearchInput"
-            class="text-input"
-            type="text"
-            placeholder="Search library songs..."
-          />
-          <select id="librarySortSelect" class="sort-select" aria-label="Sort library songs">
-            <option value="name">Name (A–Z)</option>
-            <option value="date_desc">Date (Newest)</option>
-            <option value="date_asc">Date (Oldest)</option>
-            <option value="size_desc">Size (Largest)</option>
-            <option value="size_asc">Size (Smallest)</option>
-          </select>
+      </div>
+
+      <div class="card app-only-gate hidden">
+        <div class="app-only-icon">📚</div>
+        <h2>Available in the SyncWave Android App</h2>
+        <p>Browse your full music library, manage Liked Songs, sort by date or size, and scan pre-downloaded phone music in the app.</p>
+        <div class="app-only-actions">
+          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
+          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
         </div>
-        <div class="chip-row">
-          <button id="filterAllBtn" type="button" class="filter-chip active">All Songs</button>
-          <button id="filterLikedBtn" type="button" class="filter-chip">♥ Liked (<span id="likedCount">0</span>)</button>
-        </div>
-        <ul id="trackList" class="track-list"></ul>
       </div>
     </section>
 
     <!-- TAB 3: STORAGE (Space Used, Size, Duration & Delete) -->
     <section id="tab-storage" class="tab-panel" role="tabpanel">
-      <div class="card">
-        <div class="section-header">
-          <h2>Storage</h2>
-          <div class="header-actions">
-            <span id="storagePlatformTag" class="platform-tag">Browser</span>
-            <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+      <div class="tab-app-content">
+        <div class="card">
+          <div class="section-header">
+            <h2>Storage</h2>
+            <div class="header-actions">
+              <span id="storagePlatformTag" class="platform-tag">Browser</span>
+              <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+            </div>
           </div>
-        </div>
-        <div class="storage-summary">
-          <div>
-            <div id="storageTotalText" class="storage-total">0.0 MB</div>
-            <div id="storageCountText" class="storage-sub">0 songs stored on host</div>
+          <div class="storage-summary">
+            <div>
+              <div id="storageTotalText" class="storage-total">0.0 MB</div>
+              <div id="storageCountText" class="storage-sub">0 songs stored on host</div>
+            </div>
+            <label class="upload-label" for="fileInput">+ Add</label>
           </div>
-          <label class="upload-label" for="fileInput">+ Add</label>
+          <ul id="storageList" class="track-list"></ul>
         </div>
-        <ul id="storageList" class="track-list"></ul>
+      </div>
+
+      <div class="card app-only-gate hidden">
+        <div class="app-only-icon">💾</div>
+        <h2>Available in the SyncWave Android App</h2>
+        <p>Inspect saved audio file sizes, durations, and permanently manage your device storage inside the Android app.</p>
+        <div class="app-only-actions">
+          <a class="apk-link-btn" href="https://github.com/ajay46639/syncwave/releases/latest" target="_blank" rel="noopener noreferrer">Download Android App</a>
+          <button type="button" class="secondary gate-go-beatsync">Open BeatSync</button>
+        </div>
       </div>
     </section>
 
@@ -1118,8 +1224,12 @@
     <section id="tab-beatsync" class="tab-panel" role="tabpanel">
       <div class="card wifi-guide">
         <span>Keep all devices on the <strong>same Wi-Fi or hotspot</strong>.</span>
-        <button id="bsInviteBtn" type="button" class="invite-btn">Host / Invite QR</button>
+        <div class="header-actions">
+          <label class="upload-label" for="fileInput">+ Upload Audio</label>
+          <button id="bsInviteBtn" type="button" class="invite-btn">Host / Invite QR</button>
+        </div>
       </div>
+      <div id="bsUploadStatus" class="upload-status"></div>
 
       <div class="card now-playing">
         <div id="trackTitle" class="track-title">No track selected</div>
@@ -1260,21 +1370,39 @@
   </nav>
 
   <script>
-    const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-    const APP_DOWNLOAD_URL = "/download/syncwave-v2.2.0.apk"; // Placeholder link we'll serve once built
+    const IS_NATIVE_APP = !!(
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
+      /SyncWaveApp/i.test(navigator.userAgent) ||
+      window.__SYNCWAVE_NATIVE__ === true
+    );
+    const APP_DOWNLOAD_URL = "https://github.com/ajay46639/syncwave/releases/latest";
+
+    if (IS_NATIVE_APP) {
+      document.documentElement.classList.add("native-app");
+    }
 
     const appDownloadBannerEl = document.getElementById("appDownloadBanner");
     const appDownloadLinkEl = document.getElementById("appDownloadLink");
     const dismissAppBannerBtn = document.getElementById("dismissAppBannerBtn");
     const storagePlatformTagEl = document.getElementById("storagePlatformTag");
+    const bsUploadStatusEl = document.getElementById("bsUploadStatus");
 
     appDownloadLinkEl.href = APP_DOWNLOAD_URL;
     storagePlatformTagEl.textContent = IS_NATIVE_APP ? "Android App" : "Browser Guest";
 
-    let bannerDismissed = false;
-    try { bannerDismissed = sessionStorage.getItem("syncwave_hide_apk_banner") === "1"; } catch (e) {}
-    if (!IS_NATIVE_APP && !bannerDismissed) {
-      appDownloadBannerEl.classList.remove("hidden");
+    if (IS_NATIVE_APP) {
+      appDownloadBannerEl.classList.add("hidden");
+    } else {
+      let bannerDismissed = false;
+      try { bannerDismissed = sessionStorage.getItem("syncwave_hide_apk_banner") === "1"; } catch (e) {}
+      if (!bannerDismissed) {
+        appDownloadBannerEl.classList.remove("hidden");
+      }
+      // Browser visitors: gate Home, Library, and Storage behind Android App card.
+      document.querySelectorAll("#tab-home .tab-app-content, #tab-library .tab-app-content, #tab-storage .tab-app-content")
+        .forEach((el) => el.classList.add("hidden"));
+      document.querySelectorAll("#tab-home .app-only-gate, #tab-library .app-only-gate, #tab-storage .app-only-gate")
+        .forEach((el) => el.classList.remove("hidden"));
     }
     dismissAppBannerBtn.addEventListener("click", () => {
       appDownloadBannerEl.classList.add("hidden");
@@ -1316,7 +1444,7 @@
       tabPanels.forEach((panel) => {
         panel.classList.toggle("active", panel.id === `tab-${tabName}`);
       });
-      if (tabName === "storage") {
+      if (tabName === "storage" && IS_NATIVE_APP) {
         fetchStorage();
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1324,6 +1452,12 @@
     navButtons.forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
+    document.querySelectorAll(".gate-go-beatsync").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab("beatsync"));
+    });
+    if (!IS_NATIVE_APP) {
+      switchTab("beatsync");
+    }
 
     // Liked songs & metadata caches
     let likedUrls = new Set();
@@ -3016,10 +3150,21 @@
     let uploadStatusTimer = null;
     function showUploadStatus(text, isError = false, clearAfterMs = 4000) {
       if (uploadStatusTimer) { clearTimeout(uploadStatusTimer); uploadStatusTimer = null; }
-      uploadStatusEl.style.color = isError ? "var(--amber)" : "var(--green)";
-      uploadStatusEl.textContent = text;
+      const color = isError ? "var(--amber)" : "var(--green)";
+      if (uploadStatusEl) {
+        uploadStatusEl.style.color = color;
+        uploadStatusEl.textContent = text;
+      }
+      if (bsUploadStatusEl) {
+        bsUploadStatusEl.style.color = color;
+        bsUploadStatusEl.textContent = text;
+      }
       if (clearAfterMs > 0) {
-        uploadStatusTimer = setTimeout(() => { uploadStatusEl.textContent = ""; uploadStatusTimer = null; }, clearAfterMs);
+        uploadStatusTimer = setTimeout(() => {
+          if (uploadStatusEl) uploadStatusEl.textContent = "";
+          if (bsUploadStatusEl) bsUploadStatusEl.textContent = "";
+          uploadStatusTimer = null;
+        }, clearAfterMs);
       }
     }
 
