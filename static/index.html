@@ -901,6 +901,58 @@
       border-radius: 11px;
       list-style: none;
     }
+    .app-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: linear-gradient(135deg, var(--green-soft), var(--accent-soft));
+      border: 1px solid rgba(5, 150, 105, 0.28);
+    }
+    .app-banner-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .app-banner-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .app-banner-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .app-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    a.apk-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--green);
+      color: var(--green-text);
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 9px;
+      white-space: nowrap;
+    }
+    a.apk-link-btn:hover { opacity: 0.92; }
+    .platform-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      color: var(--muted);
+    }
     .hidden { display: none !important; }
     @media (max-width: 480px) {
       .brand span.brand-title { font-size: 0.96rem; }
@@ -946,6 +998,17 @@
     <div id="unlockBanner" class="card unlock-banner">
       <p>Tap once to unlock synchronized audio playback.</p>
       <button id="joinBtn" type="button">Join Sync Session</button>
+    </div>
+
+    <div id="appDownloadBanner" class="card app-banner hidden">
+      <div class="app-banner-info">
+        <div class="app-banner-title">Get SyncWave for Android (v2.2.0)</div>
+        <div class="app-banner-sub">Host rooms offline, scan QR codes, and use native features.</div>
+      </div>
+      <div class="app-banner-actions">
+        <a id="appDownloadLink" class="apk-link-btn" href="/download/syncwave-v2.2.0.apk" download="syncwave-v2.2.0.apk">Get APK</a>
+        <button id="dismissAppBannerBtn" type="button" class="mini-btn" aria-label="Dismiss">×</button>
+      </div>
     </div>
 
     <!-- TAB 1: HOME (Unified Search, URL Import & Upload) -->
@@ -1019,7 +1082,10 @@
       <div class="card">
         <div class="section-header">
           <h2>Storage</h2>
-          <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+          <div class="header-actions">
+            <span id="storagePlatformTag" class="platform-tag">Browser</span>
+            <button id="refreshStorageBtn" type="button" class="mini-btn">Refresh</button>
+          </div>
         </div>
         <div class="storage-summary">
           <div>
@@ -1160,6 +1226,27 @@
   </nav>
 
   <script>
+    const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    const APP_DOWNLOAD_URL = "/download/syncwave-v2.2.0.apk"; // Placeholder link we'll serve once built
+
+    const appDownloadBannerEl = document.getElementById("appDownloadBanner");
+    const appDownloadLinkEl = document.getElementById("appDownloadLink");
+    const dismissAppBannerBtn = document.getElementById("dismissAppBannerBtn");
+    const storagePlatformTagEl = document.getElementById("storagePlatformTag");
+
+    appDownloadLinkEl.href = APP_DOWNLOAD_URL;
+    storagePlatformTagEl.textContent = IS_NATIVE_APP ? "Android App" : "Browser Guest";
+
+    let bannerDismissed = false;
+    try { bannerDismissed = sessionStorage.getItem("syncwave_hide_apk_banner") === "1"; } catch (e) {}
+    if (!IS_NATIVE_APP && !bannerDismissed) {
+      appDownloadBannerEl.classList.remove("hidden");
+    }
+    dismissAppBannerBtn.addEventListener("click", () => {
+      appDownloadBannerEl.classList.add("hidden");
+      try { sessionStorage.setItem("syncwave_hide_apk_banner", "1"); } catch (e) {}
+    });
+
     const THEME_KEY = "syncwave_theme";
     const LIKED_KEY = "syncwave_liked_tracks";
     const DURATION_CACHE_KEY = "syncwave_duration_cache";
