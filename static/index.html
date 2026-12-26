@@ -438,6 +438,14 @@
       color: var(--green-text);
       font-weight: 700;
     }
+    .queued-tick {
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
     .import-box {
       display: flex;
       flex-direction: column;
@@ -1275,6 +1283,7 @@
         } else if (msg.type === "queue_updated") {
           cachedQueue = msg.queue || [];
           renderQueue();
+          renderTracks();
         } else if (msg.type === "tracks_updated") {
           cachedTracks = msg.tracks;
           renderTracks();
@@ -1577,9 +1586,11 @@
         trackListEl.appendChild(li);
         return;
       }
+      const queuedUrls = new Set(cachedQueue.map((item) => item.url));
       cachedTracks.forEach((t) => {
         const li = document.createElement("li");
         const isActive = roomState && roomState.track_url === t.url;
+        const isQueued = queuedUrls.has(t.url);
         li.className = "track-item" + (isActive ? " active" : "");
 
         const nameSpan = document.createElement("span");
@@ -1589,6 +1600,14 @@
 
         const actions = document.createElement("div");
         actions.className = "track-actions";
+
+        if (isQueued) {
+          const tick = document.createElement("span");
+          tick.className = "queued-tick";
+          tick.textContent = "✓";
+          tick.title = "In Up Next queue (you can still add again)";
+          actions.appendChild(tick);
+        }
 
         if (isActive) {
           const badge = document.createElement("span");
@@ -1601,7 +1620,7 @@
         queueBtn.type = "button";
         queueBtn.className = "mini-btn";
         queueBtn.textContent = "+ Queue";
-        queueBtn.title = "Add to Up Next queue";
+        queueBtn.title = isQueued ? "Add another copy to Up Next queue" : "Add to Up Next queue";
         queueBtn.onclick = (e) => {
           e.stopPropagation();
           if (ws && ws.readyState === WebSocket.OPEN) {
@@ -1610,6 +1629,30 @@
           }
         };
         actions.appendChild(queueBtn);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "mini-btn danger";
+        deleteBtn.textContent = "🗑";
+        deleteBtn.title = `Delete "${t.name}"`;
+        deleteBtn.setAttribute("aria-label", `Delete ${t.name}`);
+        deleteBtn.onclick = async (e) => {
+          e.stopPropagation();
+          if (!confirm(`Delete "${t.name}" from the server and queue?`)) return;
+          try {
+            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, {
+              method: "DELETE",
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+            }
+            showUploadStatus(`Deleted "${t.name}".`, false, 2500);
+          } catch (err) {
+            showUploadStatus(err.message || "Delete failed.", true);
+          }
+        };
+        actions.appendChild(deleteBtn);
         li.appendChild(actions);
 
         li.onclick = async () => {

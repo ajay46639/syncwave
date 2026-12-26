@@ -376,6 +376,52 @@ async def get_tracks():
     return {"tracks": list_tracks()}
 
 
+@app.delete("/api/tracks/{filename}")
+async def delete_track(filename: str):
+    safe_name = os.path.basename(filename)
+    if not safe_name or safe_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+
+    target = (MUSIC_DIR / safe_name).resolve()
+    if target.parent != MUSIC_DIR.resolve():
+        raise HTTPException(status_code=400, detail="Invalid file path.")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Track not found.")
+
+    try:
+        target.unlink()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to delete track: {exc}") from exc
+
+    target_url = f"/music/{safe_name}"
+    prev_len = len(state.queue)
+    state.queue = [item for item in state.queue if item.get("url") != target_url]
+    queue_changed = len(state.queue) != prev_len
+
+    state_changed = False
+    if state.track_url == target_url:
+        state.track_url = None
+        state.track_name = None
+        state.is_playing = False
+        state.anchor_position_sec = 0.0
+        state.anchor_server_ms = server_now_ms()
+        state.reset_client_readiness()
+        state_changed = True
+
+    await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
+    if queue_changed:
+        await broadcast(state.to_queue_payload())
+    if state_changed:
+        await broadcast(state.to_payload())
+
+    return {
+        "status": "ok",
+        "deleted": safe_name,
+        "queue_removed": prev_len - len(state.queue),
+        "state_reset": state_changed,
+    }
+
+
 @app.get("/api/info")
 async def get_server_info():
     local_ip = get_local_ip()
