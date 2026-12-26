@@ -88,6 +88,14 @@
       cursor: pointer;
     }
     button:hover { background: var(--accent-hover); }
+    button.host-btn {
+      background: linear-gradient(135deg, #00d2a0, #00b894);
+      color: #06211a;
+      font-weight: 700;
+    }
+    button.host-btn:hover {
+      filter: brightness(1.06);
+    }
     button.secondary {
       background: #1f2538;
       border: 1px solid var(--panel-border);
@@ -107,9 +115,10 @@
 </head>
 <body>
   <div class="card">
-    <h1><img src="logo.png" alt="BeatSync logo" class="brand-logo" />BeatSync</h1>
-    <p>Scan the QR code from your PC/Termux host or enter the LAN server URL to join synchronized audio playback.</p>
+    <h1><img src="logo.png" alt="BeatSync logo" class="brand-logo" />SyncWave</h1>
+    <p>Host a synchronized room right on this phone (no PC or Termux needed), or join an existing host on the same Wi-Fi.</p>
 
+    <button id="hostBtn" type="button" class="host-btn">Host Room on This Phone</button>
     <button id="scanBtn" type="button">Scan Host QR Code</button>
 
     <input id="hostInput" type="url" placeholder="http://192.168.1.45:8000" />
@@ -124,6 +133,7 @@
   <script>
     const PREF_KEY = "beatsync_last_host_url";
     const hostInput = document.getElementById("hostInput");
+    const hostBtn = document.getElementById("hostBtn");
     const scanBtn = document.getElementById("scanBtn");
     const connectBtn = document.getElementById("connectBtn");
     const reconnectBtn = document.getElementById("reconnectBtn");
@@ -170,6 +180,26 @@
       await saveHost(url);
       window.location.href = url;
     }
+
+    hostBtn.addEventListener("click", async () => {
+      try {
+        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+        if (!hostPlugin) {
+          setStatus("Embedded hosting is available inside the installed Android APK.");
+          return;
+        }
+        hostBtn.disabled = true;
+        setStatus("Starting embedded BeatSync host server...", "var(--green)");
+        const res = await hostPlugin.startServer();
+        const url = res && res.url ? res.url : `http://127.0.0.1:${res && res.port ? res.port : 8000}`;
+        setStatus(`Hosting at ${url} — opening room...`, "var(--green)");
+        await saveHost(url);
+        window.location.href = url;
+      } catch (err) {
+        hostBtn.disabled = false;
+        setStatus("Failed to start host server: " + (err && err.message ? err.message : err));
+      }
+    });
 
     scanBtn.addEventListener("click", async () => {
       try {
