@@ -1,31 +1,24 @@
 import asyncio
+import io
 import json
 import os
 import re
 import shutil
 import socket
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-app = FastAPI(title="SyncWave Local Server")
-
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-MUSIC_DIR = BASE_DIR / "music"
-FUTURE_START_DELAY_MS = 2500.0
-
-STATIC_DIR.mkdir(exist_ok=True)
-MUSIC_DIR.mkdir(exist_ok=True)
-
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-app.mount("/music", StaticFiles(directory=str(MUSIC_DIR)), name="music")
+SERVER_PORT = 8000
+_zeroconf_instance = None
+_zeroconf_service_info = None
 
 
 def get_local_ip() -> str:
@@ -37,6 +30,86 @@ def get_local_ip() -> str:
         return ip
     except Exception:
         return "127.0.0.1"
+
+
+def _register_mdns_sync(port: int):
+    global _zeroconf_instance, _zeroconf_service_info
+    try:
+        from zeroconf import ServiceInfo, Zeroconf
+
+        local_ip = get_local_ip()
+        host = socket.gethostname()
+        safe_host = re.sub(r"[^A-Za-z0-9-]+", "-", host).strip("-") or "SyncWave"
+        service_type = "_beatsync._tcp.local."
+        service_name = f"{safe_host}.{service_type}"
+        info = ServiceInfo(
+            type_=service_type,
+            name=service_name,
+            addresses=[socket.inet_aton(local_ip)],
+            port=port,
+            properties={
+                "name": host,
+                "url": f"http://{local_ip}:{port}",
+            },
+            server=f"{safe_host}.local.",
+        )
+        zc = Zeroconf()
+        zc.register_service(info)
+        _zeroconf_instance = zc
+        _zeroconf_service_info = info
+        print(f"  mDNS active:    {service_name} -> http://{local_ip}:{port}")
+    except Exception as exc:
+        print(f"  mDNS skipped:   {exc}")
+
+
+def _unregister_mdns_sync():
+    global _zeroconf_instance, _zeroconf_service_info
+    try:
+        if _zeroconf_instance is not None and _zeroconf_service_info is not None:
+            _zeroconf_instance.unregister_service(_zeroconf_service_info)
+        if _zeroconf_instance is not None:
+            _zeroconf_instance.close()
+    except Exception:
+        pass
+    finally:
+        _zeroconf_instance = None
+        _zeroconf_service_info = None
+
+
+def print_qr_in_terminal(url: str) -> None:
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(url)
+        qr.make(fit=True)
+        print("  Scan QR to join:")
+        qr.print_ascii(invert=True)
+    except Exception as exc:
+        print(f"  (Terminal QR unavailable: {exc})")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await asyncio.to_thread(_register_mdns_sync, SERVER_PORT)
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(_unregister_mdns_sync)
+
+
+app = FastAPI(title="SyncWave Local Server", lifespan=lifespan)
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+MUSIC_DIR = BASE_DIR / "music"
+FUTURE_START_DELAY_MS = 2500.0
+
+STATIC_DIR.mkdir(exist_ok=True)
+MUSIC_DIR.mkdir(exist_ok=True)
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/music", StaticFiles(directory=str(MUSIC_DIR)), name="music")
 
 
 def server_now_ms() -> float:
@@ -301,6 +374,37 @@ async def index():
 @app.get("/api/tracks")
 async def get_tracks():
     return {"tracks": list_tracks()}
+
+
+@app.get("/api/info")
+async def get_server_info():
+    local_ip = get_local_ip()
+    return {
+        "name": socket.gethostname(),
+        "url": f"http://{local_ip}:{SERVER_PORT}",
+        "port": SERVER_PORT,
+    }
+
+
+@app.get("/api/qr")
+async def get_qr_code():
+    try:
+        import qrcode
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="qrcode[pil] is not installed. Run: python -m pip install -r requirements.txt",
+        ) from exc
+
+    local_ip = get_local_ip()
+    url = f"http://{local_ip}:{SERVER_PORT}"
+    qr = qrcode.QRCode(border=2, box_size=8)
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png")
 
 
 @app.post("/api/upload")
@@ -577,11 +681,13 @@ async def websocket_endpoint(ws: WebSocket):
 
 if __name__ == "__main__":
     local_ip = get_local_ip()
-    port = 8000
+    port = SERVER_PORT
+    lan_url = f"http://{local_ip}:{port}"
     print("=" * 60)
     print("  SyncWave Local Server is Running!")
     print(f"  Local Access:   http://127.0.0.1:{port}")
-    print(f"  Network Access: http://{local_ip}:{port}")
+    print(f"  Network Access: {lan_url}")
     print("  Open the Network Access URL on all devices on your Wi-Fi.")
     print("=" * 60)
+    print_qr_in_terminal(lan_url)
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")
