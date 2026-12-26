@@ -47,6 +47,8 @@ class RoomState:
         self.anchor_server_ms: float = server_now_ms()
         self.anchor_position_sec: float = 0.0
         self.clients: Dict[WebSocket, dict] = {}
+        self.queue: List[dict] = []
+        self._next_queue_id: int = 1
 
     def get_current_position_sec(self, at_server_ms: Optional[float] = None) -> float:
         now = at_server_ms if at_server_ms is not None else server_now_ms()
@@ -65,6 +67,36 @@ class RoomState:
     def reset_client_readiness(self) -> None:
         for client in self.clients.values():
             client["ready_for"] = None
+
+    def add_to_queue(self, url: str, name: Optional[str] = None) -> dict:
+        item = {
+            "id": self._next_queue_id,
+            "url": url,
+            "name": name or os.path.basename(url),
+        }
+        self._next_queue_id += 1
+        self.queue.append(item)
+        return item
+
+    def remove_from_queue(self, item_id: int) -> Optional[dict]:
+        for idx, item in enumerate(self.queue):
+            if item["id"] == item_id:
+                return self.queue.pop(idx)
+        return None
+
+    def pop_next_queue_item(self) -> Optional[dict]:
+        if not self.queue:
+            return None
+        return self.queue.pop(0)
+
+    def clear_queue(self) -> None:
+        self.queue.clear()
+
+    def to_queue_payload(self) -> dict:
+        return {
+            "type": "queue_updated",
+            "queue": self.queue,
+        }
 
     def to_clients_payload(self) -> dict:
         ready_count, total_count = self.readiness_counts()
@@ -89,6 +121,7 @@ class RoomState:
             "ready_count": ready_count,
             "total_count": total_count,
             "force_sync": force_sync,
+            "queue": self.queue,
         }
 
 
@@ -142,6 +175,7 @@ async def upload_track(file: UploadFile = File(...)):
 
     uploaded_url = f"/music/{safe_name}"
     selected_immediately = False
+    queued = False
 
     # Only select the uploaded track when nothing is currently loaded; never interrupt active playback.
     if not state.track_url:
@@ -152,8 +186,13 @@ async def upload_track(file: UploadFile = File(...)):
         state.anchor_server_ms = server_now_ms()
         state.reset_client_readiness()
         selected_immediately = True
+    else:
+        state.add_to_queue(uploaded_url, safe_name)
+        queued = True
 
     await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
+    if queued:
+        await broadcast(state.to_queue_payload())
     if selected_immediately:
         await broadcast(state.to_payload())
 
@@ -162,6 +201,7 @@ async def upload_track(file: UploadFile = File(...)):
         "name": safe_name,
         "url": uploaded_url,
         "selected": selected_immediately,
+        "queued": queued,
     }
 
 
@@ -211,6 +251,48 @@ async def websocket_endpoint(ws: WebSocket):
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
                     state.reset_client_readiness()
+                    await broadcast(state.to_payload())
+
+            elif msg_type == "queue_add":
+                url = msg.get("url")
+                name = msg.get("name")
+                if url:
+                    state.add_to_queue(url, name)
+                    await broadcast(state.to_queue_payload())
+
+            elif msg_type == "queue_remove":
+                item_id = msg.get("id")
+                if item_id is not None:
+                    state.remove_from_queue(int(item_id))
+                    await broadcast(state.to_queue_payload())
+
+            elif msg_type == "queue_clear":
+                state.clear_queue()
+                await broadcast(state.to_queue_payload())
+
+            elif msg_type == "queue_play_item":
+                item_id = msg.get("id")
+                item = state.remove_from_queue(int(item_id)) if item_id is not None else None
+                if item:
+                    state.track_url = item["url"]
+                    state.track_name = item["name"]
+                    state.is_playing = False
+                    state.anchor_position_sec = 0.0
+                    state.anchor_server_ms = server_now_ms()
+                    state.reset_client_readiness()
+                    await broadcast(state.to_queue_payload())
+                    await broadcast(state.to_payload())
+
+            elif msg_type == "play_next":
+                item = state.pop_next_queue_item()
+                if item:
+                    state.track_url = item["url"]
+                    state.track_name = item["name"]
+                    state.is_playing = False
+                    state.anchor_position_sec = 0.0
+                    state.anchor_server_ms = server_now_ms()
+                    state.reset_client_readiness()
+                    await broadcast(state.to_queue_payload())
                     await broadcast(state.to_payload())
 
             elif msg_type == "play":

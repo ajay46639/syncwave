@@ -225,12 +225,59 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       font-size: 0.92rem;
     }
     .track-item:hover { border-color: var(--accent); }
     .track-item.active {
       border-color: var(--green);
       background: rgba(0, 210, 160, 0.08);
+    }
+    .track-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .track-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    button.mini-btn {
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      border-radius: 7px;
+      background: #1f2538;
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    button.mini-btn:hover {
+      border-color: var(--accent);
+      background: #29314a;
+    }
+    button.mini-btn.danger:hover {
+      border-color: #ff6b6b;
+      color: #ff6b6b;
+    }
+    .queue-index {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 18px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .queue-count {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .badge {
       font-size: 0.72rem;
@@ -275,6 +322,7 @@
       <div class="controls">
         <button id="playBtn">Play</button>
         <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="nextBtn" class="secondary" disabled title="Switch to the next queued song">Next ⏭</button>
         <button id="syncNowBtn" class="sync-btn" title="Force server and all devices to re-sync now">⟳ Sync Now</button>
       </div>
 
@@ -284,6 +332,17 @@
         <span id="latencyValue">0ms</span>
       </div>
       <div class="latency-hint">Local fine-tune: negative plays earlier (e.g. Bluetooth), positive delays.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>Up Next Queue</h3>
+        <div class="header-actions">
+          <span id="queueCount" class="queue-count">0 queued</span>
+          <button id="clearQueueBtn" class="mini-btn" disabled>Clear</button>
+        </div>
+      </div>
+      <ul id="queueList" class="track-list"></ul>
     </div>
 
     <div class="card">
@@ -311,9 +370,13 @@
     const durationTimeEl = document.getElementById("durationTime");
     const playBtn = document.getElementById("playBtn");
     const pauseBtn = document.getElementById("pauseBtn");
+    const nextBtn = document.getElementById("nextBtn");
     const syncNowBtn = document.getElementById("syncNowBtn");
     const latencySlider = document.getElementById("latencySlider");
     const latencyValueEl = document.getElementById("latencyValue");
+    const queueListEl = document.getElementById("queueList");
+    const queueCountEl = document.getElementById("queueCount");
+    const clearQueueBtn = document.getElementById("clearQueueBtn");
     const trackListEl = document.getElementById("trackList");
     const fileInput = document.getElementById("fileInput");
     const uploadStatusEl = document.getElementById("uploadStatus");
@@ -337,6 +400,7 @@
     let loadingUrl = null;
     let reportedReadyUrl = null;
     let cachedTracks = [];
+    let cachedQueue = [];
 
     // Active AudioBufferSourceNode scheduling state (hardware audio clock)
     let sourceNode = null;
@@ -603,11 +667,18 @@
           burstCalibrateClock();
         } else if (msg.type === "state") {
           roomState = msg;
+          if (Array.isArray(msg.queue)) {
+            cachedQueue = msg.queue;
+            renderQueue();
+          }
           updateRoomCounts(msg);
           applyRoomState(msg);
           renderTracks();
         } else if (msg.type === "clients") {
           updateRoomCounts(msg);
+        } else if (msg.type === "queue_updated") {
+          cachedQueue = msg.queue || [];
+          renderQueue();
         } else if (msg.type === "tracks_updated") {
           cachedTracks = msg.tracks;
           renderTracks();
@@ -758,6 +829,21 @@
       }
     });
 
+    nextBtn.addEventListener("click", async () => {
+      if (!audioUnlocked) {
+        await unlockAudio();
+      }
+      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
+        ws.send(JSON.stringify({ type: "play_next" }));
+      }
+    });
+
+    clearQueueBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN && cachedQueue.length > 0) {
+        ws.send(JSON.stringify({ type: "queue_clear" }));
+      }
+    });
+
     syncNowBtn.addEventListener("click", async () => {
       if (!audioUnlocked) {
         await unlockAudio();
@@ -808,6 +894,66 @@
       renderTracks();
     }
 
+    function renderQueue() {
+      queueListEl.innerHTML = "";
+      queueCountEl.textContent = `${cachedQueue.length} queued`;
+      nextBtn.disabled = cachedQueue.length === 0;
+      clearQueueBtn.disabled = cachedQueue.length === 0;
+
+      if (cachedQueue.length === 0) {
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.style.color = "var(--muted)";
+        li.style.cursor = "default";
+        li.textContent = "Queue is empty. Upload a song or click + Queue below.";
+        queueListEl.appendChild(li);
+        return;
+      }
+
+      cachedQueue.forEach((item, idx) => {
+        const li = document.createElement("li");
+        li.className = "track-item";
+        li.title = "Click to load this track now";
+
+        const indexSpan = document.createElement("span");
+        indexSpan.className = "queue-index";
+        indexSpan.textContent = `${idx + 1}.`;
+        li.appendChild(indexSpan);
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "track-name";
+        nameSpan.textContent = item.name;
+        li.appendChild(nameSpan);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "mini-btn danger";
+        removeBtn.textContent = "×";
+        removeBtn.title = "Remove from queue";
+        removeBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_remove", id: item.id }));
+          }
+        };
+        actions.appendChild(removeBtn);
+        li.appendChild(actions);
+
+        li.onclick = async () => {
+          if (!audioUnlocked) {
+            await unlockAudio();
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_play_item", id: item.id }));
+          }
+        };
+        queueListEl.appendChild(li);
+      });
+    }
+
     function renderTracks() {
       trackListEl.innerHTML = "";
       if (cachedTracks.length === 0) {
@@ -825,15 +971,34 @@
         li.className = "track-item" + (isActive ? " active" : "");
 
         const nameSpan = document.createElement("span");
+        nameSpan.className = "track-name";
         nameSpan.textContent = t.name;
         li.appendChild(nameSpan);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
 
         if (isActive) {
           const badge = document.createElement("span");
           badge.className = "badge";
           badge.textContent = activeBufferUrl === t.url ? "READY" : "LOADING";
-          li.appendChild(badge);
+          actions.appendChild(badge);
         }
+
+        const queueBtn = document.createElement("button");
+        queueBtn.type = "button";
+        queueBtn.className = "mini-btn";
+        queueBtn.textContent = "+ Queue";
+        queueBtn.title = "Add to Up Next queue without interrupting playback";
+        queueBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+            showUploadStatus(`Added "${t.name}" to Up Next queue.`, false, 2500);
+          }
+        };
+        actions.appendChild(queueBtn);
+        li.appendChild(actions);
 
         li.onclick = async () => {
           if (!audioUnlocked) {
@@ -877,7 +1042,7 @@
         showUploadStatus(
           data.selected
             ? `Uploaded "${data.name}" — ready to play.`
-            : `Uploaded "${data.name}" to playlist without interrupting playback.`
+            : `Uploaded "${data.name}" & added to Up Next queue (playback uninterrupted).`
         );
       } catch (err) {
         showUploadStatus("Upload failed. Please try again.", true);
@@ -885,6 +1050,7 @@
       fileInput.value = "";
     });
 
+    renderQueue();
     fetchTracks();
     connectWS();
   </script>
