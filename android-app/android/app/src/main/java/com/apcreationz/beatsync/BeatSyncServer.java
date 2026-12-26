@@ -52,11 +52,13 @@ public class BeatSyncServer extends NanoWSD {
 
     private static class ClientInfo {
         final int id;
-        final String label;
+        volatile String label;
         volatile String readyFor = null;
         volatile Double bestRttMs = null;
         volatile Double clockOffsetMs = null;
         volatile int latencyOffsetMs = 0;
+        volatile int volume = 100;
+        volatile boolean muted = false;
 
         ClientInfo(int id, String label) {
             this.id = id;
@@ -87,6 +89,7 @@ public class BeatSyncServer extends NanoWSD {
     private String trackUrl = null;
     private String trackName = null;
     private boolean isPlaying = false;
+    private boolean autoPlayPending = false;
     private double anchorServerMs = nowMs();
     private double anchorPositionSec = 0.0;
     private int nextQueueId = 1;
@@ -237,6 +240,7 @@ public class BeatSyncServer extends NanoWSD {
                 obj.put("ready_count", ready);
                 obj.put("total_count", total);
                 obj.put("force_sync", forceSync);
+                obj.put("auto_play_pending", autoPlayPending);
                 obj.put("queue", buildQueueArrayLocked());
             } catch (JSONException ignored) {
             }
@@ -300,6 +304,8 @@ public class BeatSyncServer extends NanoWSD {
                     d.put("best_rtt_ms", info.bestRttMs != null ? info.bestRttMs : JSONObject.NULL);
                     d.put("clock_offset_ms", info.clockOffsetMs != null ? info.clockOffsetMs : JSONObject.NULL);
                     d.put("latency_offset_ms", info.latencyOffsetMs);
+                    d.put("volume", info.volume);
+                    d.put("muted", info.muted);
                     d.put("ready", trackUrl != null && trackUrl.equals(info.readyFor));
                     devices.put(d);
                 } catch (JSONException ignored) {
@@ -400,6 +406,10 @@ public class BeatSyncServer extends NanoWSD {
             } catch (JSONException ignored) {
             }
             return newFixedLengthResponse(Response.Status.OK, "application/json", obj.toString());
+        }
+
+        if (Method.DELETE.equals(method) && uri.startsWith("/api/tracks/")) {
+            return handleDeleteTrack(uri.substring("/api/tracks/".length()));
         }
 
         if (Method.GET.equals(method) && "/api/info".equals(uri)) {
@@ -555,6 +565,116 @@ public class BeatSyncServer extends NanoWSD {
         return newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString());
     }
 
+    private Response handleDeleteTrack(String rawName) {
+        String decoded;
+        try {
+            decoded = URLDecoder.decode(rawName, "UTF-8");
+        } catch (Exception e) {
+            decoded = rawName;
+        }
+        String safeName = new File(decoded).getName();
+        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
+            return jsonError(Response.Status.BAD_REQUEST, "Invalid filename.");
+        }
+        File target = new File(musicDir, safeName);
+        if (!target.isFile()) {
+            return jsonError(Response.Status.NOT_FOUND, "Track not found.");
+        }
+        if (!target.delete()) {
+            return jsonError(Response.Status.INTERNAL_ERROR, "Failed to delete track.");
+        }
+        String targetUrl = "/music/" + safeName;
+        boolean queueChanged;
+        boolean stateChanged = false;
+        synchronized (stateLock) {
+            int before = queue.size();
+            queue.removeIf(item -> targetUrl.equals(item.url));
+            queueChanged = queue.size() != before;
+            if (targetUrl.equals(trackUrl)) {
+                trackUrl = null;
+                trackName = null;
+                isPlaying = false;
+                autoPlayPending = false;
+                anchorPositionSec = 0.0;
+                anchorServerMs = nowMs();
+                resetReadinessLocked();
+                stateChanged = true;
+            }
+        }
+        broadcastText(buildTracksUpdatedPayload());
+        if (queueChanged) {
+            broadcastText(buildQueuePayload());
+        }
+        if (stateChanged) {
+            broadcastText(buildStatePayload(false));
+        }
+        JSONObject resp = new JSONObject();
+        try {
+            resp.put("status", "ok");
+            resp.put("deleted", safeName);
+        } catch (JSONException ignored) {
+        }
+        return newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString());
+    }
+
+    private void maybeTriggerAllReadyAutoplay() {
+        boolean shouldStart = false;
+        synchronized (stateLock) {
+            if (!autoPlayPending || trackUrl == null) {
+                return;
+            }
+            int total = clients.size();
+            int ready = 0;
+            for (ClientInfo info : clients.values()) {
+                if (trackUrl.equals(info.readyFor)) {
+                    ready++;
+                }
+            }
+            if (total > 0 && ready == total) {
+                autoPlayPending = false;
+                isPlaying = true;
+                anchorPositionSec = 0.0;
+                anchorServerMs = nowMs() + FUTURE_START_DELAY_MS;
+                shouldStart = true;
+            }
+        }
+        if (shouldStart) {
+            broadcastText(buildStatePayload(false));
+        }
+    }
+
+    private boolean advanceQueue(boolean autoPlay) {
+        QueueItem chosen = null;
+        synchronized (stateLock) {
+            if (!queue.isEmpty()) {
+                chosen = queue.remove(0);
+                trackUrl = chosen.url;
+                trackName = chosen.name;
+                isPlaying = false;
+                autoPlayPending = autoPlay;
+                anchorPositionSec = 0.0;
+                anchorServerMs = nowMs();
+                resetReadinessLocked();
+            }
+        }
+        if (chosen == null) {
+            return false;
+        }
+        broadcastText(buildQueuePayload());
+        JSONObject loadMsg = new JSONObject();
+        try {
+            loadMsg.put("type", "load_track");
+            loadMsg.put("track_url", chosen.url);
+            loadMsg.put("track_name", chosen.name);
+            loadMsg.put("auto_play", autoPlay);
+            loadMsg.put("auto_ready_after_sec", autoPlay ? 0 : 5);
+        } catch (JSONException ignored) {
+        }
+        broadcastText(loadMsg.toString());
+        broadcastText(buildStatePayload(false));
+        return true;
+    }
+
     private Response jsonError(Response.Status status, String detail) {
         JSONObject obj = new JSONObject();
         try {
@@ -613,6 +733,7 @@ public class BeatSyncServer extends NanoWSD {
             clients.remove(this);
             broadcastText(buildClientsPayload());
             broadcastText(buildSyncSummaryPayload());
+            maybeTriggerAllReadyAutoplay();
         }
 
         @Override
@@ -648,6 +769,7 @@ public class BeatSyncServer extends NanoWSD {
                     }
                     broadcastText(buildClientsPayload());
                     broadcastText(buildSyncSummaryPayload());
+                    maybeTriggerAllReadyAutoplay();
                 } else if ("sync_report".equals(type)) {
                     synchronized (stateLock) {
                         ClientInfo c = clients.get(this);
@@ -671,18 +793,77 @@ public class BeatSyncServer extends NanoWSD {
                         }
                     }
                     broadcastText(buildSyncSummaryPayload());
+                } else if ("set_device_name".equals(type)) {
+                    String rawName = msg.optString("name", "");
+                    String cleanName = rawName.replaceAll("\\s+", " ").trim();
+                    if (cleanName.length() > 24) {
+                        cleanName = cleanName.substring(0, 24).trim();
+                    }
+                    ClientInfo target = null;
+                    synchronized (stateLock) {
+                        if (!msg.has("target_device_id") || msg.isNull("target_device_id")) {
+                            target = clients.get(this);
+                        } else {
+                            int targetId = msg.optInt("target_device_id", -1);
+                            for (ClientInfo c : clients.values()) {
+                                if (c.id == targetId) {
+                                    target = c;
+                                    break;
+                                }
+                            }
+                        }
+                        if (target != null) {
+                            target.label = cleanName.isEmpty() ? ("Device #" + target.id) : cleanName;
+                        }
+                    }
+                    if (target != null) {
+                        broadcastText(buildSyncSummaryPayload());
+                    }
+                } else if ("set_device_volume".equals(type)) {
+                    if (msg.has("target_device_id") && !msg.isNull("target_device_id")) {
+                        int targetId = msg.optInt("target_device_id", -1);
+                        boolean updated = false;
+                        synchronized (stateLock) {
+                            for (ClientInfo c : clients.values()) {
+                                if (c.id == targetId) {
+                                    if (msg.has("volume") && !msg.isNull("volume")) {
+                                        int vol = (int) Math.round(msg.optDouble("volume", 100));
+                                        c.volume = Math.max(0, Math.min(100, vol));
+                                    }
+                                    if (msg.has("muted") && !msg.isNull("muted")) {
+                                        c.muted = msg.optBoolean("muted", false);
+                                    }
+                                    updated = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (updated) {
+                            broadcastText(buildSyncSummaryPayload());
+                        }
+                    }
                 } else if ("select_track".equals(type)) {
                     String url = msg.optString("url", null);
                     String name = msg.optString("name", null);
                     if (url != null && !url.isEmpty()) {
+                        String finalName;
                         synchronized (stateLock) {
                             trackUrl = url;
-                            trackName = (name != null && !name.isEmpty()) ? name : new File(url).getName();
+                            finalName = (name != null && !name.isEmpty()) ? name : new File(url).getName();
+                            trackName = finalName;
                             isPlaying = false;
+                            autoPlayPending = true;
                             anchorPositionSec = 0.0;
                             anchorServerMs = nowMs();
                             resetReadinessLocked();
                         }
+                        JSONObject loadMsg = new JSONObject();
+                        loadMsg.put("type", "load_track");
+                        loadMsg.put("track_url", url);
+                        loadMsg.put("track_name", finalName);
+                        loadMsg.put("auto_play", false);
+                        loadMsg.put("auto_ready_after_sec", 5);
+                        broadcastText(loadMsg.toString());
                         broadcastText(buildStatePayload(false));
                     }
                 } else if ("queue_add".equals(type)) {
@@ -708,6 +889,37 @@ public class BeatSyncServer extends NanoWSD {
                         queue.clear();
                     }
                     broadcastText(buildQueuePayload());
+                } else if ("reorder_queue".equals(type)) {
+                    JSONArray order = msg.optJSONArray("queue");
+                    if (order == null) {
+                        order = msg.optJSONArray("order");
+                    }
+                    if (order != null) {
+                        synchronized (stateLock) {
+                            Map<Integer, QueueItem> byId = new HashMap<>();
+                            for (QueueItem item : queue) {
+                                byId.put(item.id, item);
+                            }
+                            List<QueueItem> reordered = new ArrayList<>();
+                            Set<Integer> seen = new HashSet<>();
+                            for (int i = 0; i < order.length(); i++) {
+                                JSONObject objItem = order.optJSONObject(i);
+                                int rawId = objItem != null ? objItem.optInt("id", -1) : order.optInt(i, -1);
+                                QueueItem found = byId.get(rawId);
+                                if (found != null && seen.add(rawId)) {
+                                    reordered.add(found);
+                                }
+                            }
+                            for (QueueItem item : queue) {
+                                if (!seen.contains(item.id)) {
+                                    reordered.add(item);
+                                }
+                            }
+                            queue.clear();
+                            queue.addAll(reordered);
+                        }
+                        broadcastText(buildQueuePayload());
+                    }
                 } else if ("queue_play_item".equals(type)) {
                     int targetId = msg.optInt("id", -1);
                     QueueItem chosen = null;
@@ -722,6 +934,7 @@ public class BeatSyncServer extends NanoWSD {
                             trackUrl = chosen.url;
                             trackName = chosen.name;
                             isPlaying = false;
+                            autoPlayPending = true;
                             anchorPositionSec = 0.0;
                             anchorServerMs = nowMs();
                             resetReadinessLocked();
@@ -729,38 +942,66 @@ public class BeatSyncServer extends NanoWSD {
                     }
                     if (chosen != null) {
                         broadcastText(buildQueuePayload());
+                        JSONObject loadMsg = new JSONObject();
+                        loadMsg.put("type", "load_track");
+                        loadMsg.put("track_url", chosen.url);
+                        loadMsg.put("track_name", chosen.name);
+                        loadMsg.put("auto_play", false);
+                        loadMsg.put("auto_ready_after_sec", 5);
+                        broadcastText(loadMsg.toString());
                         broadcastText(buildStatePayload(false));
                     }
                 } else if ("play_next".equals(type)) {
-                    QueueItem chosen = null;
+                    advanceQueue(true);
+                } else if ("track_ended".equals(type)) {
+                    String endedUrl = msg.optString("track_url", "");
+                    boolean matches;
                     synchronized (stateLock) {
-                        if (!queue.isEmpty()) {
-                            chosen = queue.remove(0);
-                            trackUrl = chosen.url;
-                            trackName = chosen.name;
-                            isPlaying = false;
-                            anchorPositionSec = 0.0;
-                            anchorServerMs = nowMs();
-                            resetReadinessLocked();
-                        }
+                        matches = !endedUrl.isEmpty() && endedUrl.equals(trackUrl) && isPlaying;
                     }
-                    if (chosen != null) {
-                        broadcastText(buildQueuePayload());
+                    if (matches && !advanceQueue(true)) {
+                        synchronized (stateLock) {
+                            isPlaying = false;
+                            autoPlayPending = false;
+                            anchorServerMs = nowMs();
+                        }
                         broadcastText(buildStatePayload(false));
                     }
                 } else if ("play".equals(type)) {
+                    int readyCount = 0;
+                    int totalCount = 0;
+                    boolean blocked = false;
                     synchronized (stateLock) {
                         if (trackUrl == null) {
                             return;
                         }
-                        double pos = msg.has("position_sec")
-                                ? msg.optDouble("position_sec", getCurrentPositionSecLocked(nowMs()))
-                                : getCurrentPositionSecLocked(nowMs());
-                        isPlaying = true;
-                        anchorPositionSec = Math.max(0.0, pos);
-                        anchorServerMs = nowMs() + FUTURE_START_DELAY_MS;
+                        totalCount = clients.size();
+                        for (ClientInfo c : clients.values()) {
+                            if (trackUrl.equals(c.readyFor)) {
+                                readyCount++;
+                            }
+                        }
+                        if (totalCount > 0 && readyCount < totalCount) {
+                            blocked = true;
+                        } else {
+                            autoPlayPending = false;
+                            double pos = msg.has("position_sec")
+                                    ? msg.optDouble("position_sec", getCurrentPositionSecLocked(nowMs()))
+                                    : getCurrentPositionSecLocked(nowMs());
+                            isPlaying = true;
+                            anchorPositionSec = Math.max(0.0, pos);
+                            anchorServerMs = nowMs() + FUTURE_START_DELAY_MS;
+                        }
                     }
-                    broadcastText(buildStatePayload(false));
+                    if (blocked) {
+                        JSONObject waitMsg = new JSONObject();
+                        waitMsg.put("type", "waiting_ready");
+                        waitMsg.put("ready_count", readyCount);
+                        waitMsg.put("total_count", totalCount);
+                        send(waitMsg.toString());
+                    } else {
+                        broadcastText(buildStatePayload(false));
+                    }
                 } else if ("pause".equals(type)) {
                     synchronized (stateLock) {
                         double pos = msg.has("position_sec")
@@ -808,6 +1049,7 @@ public class BeatSyncServer extends NanoWSD {
             clients.remove(this);
             broadcastText(buildClientsPayload());
             broadcastText(buildSyncSummaryPayload());
+            maybeTriggerAllReadyAutoplay();
         }
     }
 }

@@ -1276,8 +1276,13 @@
           const pct = row.querySelector(".device-vol-pct");
           const muteBtn = row.querySelector(".device-mute-btn");
           const slider = row.querySelector(".device-vol-slider");
+          const labelEl = row.querySelector(".device-label");
           const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
           const muted = Boolean(d.muted);
+          if (labelEl) {
+            labelEl.textContent = d.label;
+            labelEl.title = d.label;
+          }
           if (pct) pct.textContent = muted ? "Mute" : `${vol}%`;
           if (muteBtn) muteBtn.textContent = muted ? "🔇" : "🔊";
           if (slider && activeVolSliderId !== d.id) slider.value = String(vol);
@@ -1708,6 +1713,15 @@
           const self = syncedDevices.find((d) => d.id === myClientId);
           if (self) {
             myClientLabel = self.label;
+            if (
+              document.activeElement !== myDeviceNameInput &&
+              self.label &&
+              self.label !== `Device #${myClientId}`
+            ) {
+              myDeviceNameInput.value = self.label;
+              savedCustomDeviceName = self.label;
+              try { localStorage.setItem("syncwave_device_name", self.label); } catch (e) {}
+            }
             if (typeof self.volume === "number") myVolume = self.volume;
             if (typeof self.muted === "boolean") myMuted = self.muted;
             applyLocalGain();
