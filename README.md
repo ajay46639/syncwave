@@ -2,6 +2,14 @@
 
 Synchronized multi-device audio playback over your local Wi-Fi/LAN using a lightweight Python server.
 
+## Hosting & Joining
+
+- **PC Host (Windows):** Run `start.bat` (or `python -m pip install -r requirements.txt` then `python server.py`).
+- **PC Host (Mac / Linux):** Run `bash start.sh`.
+- **Android Phone Host (Termux):** Run `bash start-termux.sh` (installs `python`, `ffmpeg`, and Python packages via `python -m pip install -r requirements.txt`, then starts `server.py`).
+- **Guests (Zero Install):** Scan the QR code printed in the host terminal or click **Invite / QR** in the top header and scan with any phone camera to join directly in the browser.
+- **Auto-Discovery (mDNS):** The server advertises `_beatsync._tcp.local.` via Zeroconf when supported by your LAN/OS (gracefully skipped if multicast is blocked).
+
 ## Quick Start
 
 1. **Install Dependencies:**
