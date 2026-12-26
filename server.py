@@ -15,6 +15,7 @@ app = FastAPI(title="BeatSync Local Server")
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 MUSIC_DIR = BASE_DIR / "music"
+FUTURE_START_DELAY_MS = 2500.0
 
 STATIC_DIR.mkdir(exist_ok=True)
 MUSIC_DIR.mkdir(exist_ok=True)
@@ -54,7 +55,28 @@ class RoomState:
         elapsed_sec = max(0.0, (now - self.anchor_server_ms) / 1000.0)
         return self.anchor_position_sec + elapsed_sec
 
+    def readiness_counts(self) -> tuple[int, int]:
+        total = len(self.clients)
+        if not self.track_url:
+            return 0, total
+        ready = sum(1 for c in self.clients.values() if c.get("ready_for") == self.track_url)
+        return ready, total
+
+    def reset_client_readiness(self) -> None:
+        for client in self.clients.values():
+            client["ready_for"] = None
+
+    def to_clients_payload(self) -> dict:
+        ready_count, total_count = self.readiness_counts()
+        return {
+            "type": "clients",
+            "client_count": total_count,
+            "ready_count": ready_count,
+            "total_count": total_count,
+        }
+
     def to_payload(self, force_sync: bool = False) -> dict:
+        ready_count, total_count = self.readiness_counts()
         return {
             "type": "state",
             "track_url": self.track_url,
@@ -63,7 +85,9 @@ class RoomState:
             "anchor_server_ms": self.anchor_server_ms,
             "anchor_position_sec": self.anchor_position_sec,
             "server_now_ms": server_now_ms(),
-            "client_count": len(self.clients),
+            "client_count": total_count,
+            "ready_count": ready_count,
+            "total_count": total_count,
             "force_sync": force_sync,
         }
 
@@ -121,6 +145,7 @@ async def upload_track(file: UploadFile = File(...)):
     state.is_playing = False
     state.anchor_position_sec = 0.0
     state.anchor_server_ms = server_now_ms()
+    state.reset_client_readiness()
 
     await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
     await broadcast(state.to_payload())
@@ -130,9 +155,9 @@ async def upload_track(file: UploadFile = File(...)):
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
-    state.clients[ws] = {"name": "Device", "joined_at": server_now_ms()}
+    state.clients[ws] = {"name": "Device", "joined_at": server_now_ms(), "ready_for": None}
     await ws.send_text(json.dumps(state.to_payload()))
-    await broadcast({"type": "clients", "client_count": len(state.clients)})
+    await broadcast(state.to_clients_payload())
 
     try:
         while True:
@@ -152,6 +177,17 @@ async def websocket_endpoint(ws: WebSocket):
                     )
                 )
 
+            elif msg_type == "client_ready":
+                track_url = msg.get("track_url")
+                is_ready = bool(msg.get("ready", False))
+                client = state.clients.get(ws)
+                if client is not None:
+                    if is_ready and track_url and track_url == state.track_url:
+                        client["ready_for"] = track_url
+                    elif not is_ready and (not track_url or client.get("ready_for") == track_url):
+                        client["ready_for"] = None
+                    await broadcast(state.to_clients_payload())
+
             elif msg_type == "select_track":
                 url = msg.get("url")
                 name = msg.get("name")
@@ -161,13 +197,13 @@ async def websocket_endpoint(ws: WebSocket):
                     state.is_playing = False
                     state.anchor_position_sec = 0.0
                     state.anchor_server_ms = server_now_ms()
+                    state.reset_client_readiness()
                     await broadcast(state.to_payload())
 
             elif msg_type == "play":
                 if not state.track_url:
                     continue
-                start_delay_ms = 350.0
-                target_start_ms = server_now_ms() + start_delay_ms
+                target_start_ms = server_now_ms() + FUTURE_START_DELAY_MS
                 pos = float(msg.get("position_sec", state.get_current_position_sec()))
                 state.is_playing = True
                 state.anchor_position_sec = max(0.0, pos)
@@ -184,7 +220,7 @@ async def websocket_endpoint(ws: WebSocket):
             elif msg_type == "seek":
                 pos = max(0.0, float(msg.get("position_sec", 0.0)))
                 if state.is_playing:
-                    target_ms = server_now_ms() + 250.0
+                    target_ms = server_now_ms() + FUTURE_START_DELAY_MS
                     state.anchor_position_sec = pos
                     state.anchor_server_ms = target_ms
                 else:
@@ -194,17 +230,15 @@ async def websocket_endpoint(ws: WebSocket):
 
             elif msg_type == "sync_now":
                 # Manual global re-sync requested by a client:
-                # 1. Tell all clients to immediately re-calibrate NTP clock offset
+                # 1. Tell all clients to immediately run a fresh 10-ping NTP burst
                 await broadcast({"type": "recalibrate"})
-                # 2. Re-anchor current timeline and schedule a synchronized align across all devices
+                # 2. Re-anchor current timeline +2500ms ahead so all devices snap back together
                 if not state.track_url:
                     await broadcast(state.to_payload(force_sync=True))
                     continue
 
                 if state.is_playing:
-                    # Capture exact server timeline position at +300ms in the future
-                    schedule_delay_ms = 300.0
-                    target_server_ms = server_now_ms() + schedule_delay_ms
+                    target_server_ms = server_now_ms() + FUTURE_START_DELAY_MS
                     target_pos = state.get_current_position_sec(at_server_ms=target_server_ms)
                     state.anchor_position_sec = max(0.0, target_pos)
                     state.anchor_server_ms = target_server_ms
@@ -215,10 +249,10 @@ async def websocket_endpoint(ws: WebSocket):
 
     except WebSocketDisconnect:
         state.clients.pop(ws, None)
-        await broadcast({"type": "clients", "client_count": len(state.clients)})
+        await broadcast(state.to_clients_payload())
     except Exception:
         state.clients.pop(ws, None)
-        await broadcast({"type": "clients", "client_count": len(state.clients)})
+        await broadcast(state.to_clients_payload())
 
 
 if __name__ == "__main__":
