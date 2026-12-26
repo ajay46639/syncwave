@@ -49,6 +49,7 @@ class RoomState:
         self.clients: Dict[WebSocket, dict] = {}
         self.queue: List[dict] = []
         self._next_queue_id: int = 1
+        self._next_client_id: int = 1
 
     def get_current_position_sec(self, at_server_ms: Optional[float] = None) -> float:
         now = at_server_ms if at_server_ms is not None else server_now_ms()
@@ -105,6 +106,24 @@ class RoomState:
             "client_count": total_count,
             "ready_count": ready_count,
             "total_count": total_count,
+        }
+
+    def to_sync_summary_payload(self) -> dict:
+        devices = []
+        for c in self.clients.values():
+            devices.append(
+                {
+                    "id": c["id"],
+                    "label": c["label"],
+                    "best_rtt_ms": c.get("best_rtt_ms"),
+                    "clock_offset_ms": c.get("clock_offset_ms"),
+                    "latency_offset_ms": c.get("latency_offset_ms", 0),
+                    "ready": bool(self.track_url and c.get("ready_for") == self.track_url),
+                }
+            )
+        return {
+            "type": "sync_summary",
+            "devices": devices,
         }
 
     def to_payload(self, force_sync: bool = False) -> dict:
@@ -208,9 +227,31 @@ async def upload_track(file: UploadFile = File(...)):
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
-    state.clients[ws] = {"name": "Device", "joined_at": server_now_ms(), "ready_for": None}
+    client_id = state._next_client_id
+    state._next_client_id += 1
+    client_label = f"Device #{client_id}"
+    state.clients[ws] = {
+        "id": client_id,
+        "label": client_label,
+        "name": client_label,
+        "joined_at": server_now_ms(),
+        "ready_for": None,
+        "best_rtt_ms": None,
+        "clock_offset_ms": None,
+        "latency_offset_ms": 0,
+    }
+    await ws.send_text(
+        json.dumps(
+            {
+                "type": "welcome",
+                "client_id": client_id,
+                "client_label": client_label,
+            }
+        )
+    )
     await ws.send_text(json.dumps(state.to_payload()))
     await broadcast(state.to_clients_payload())
+    await broadcast(state.to_sync_summary_payload())
 
     try:
         while True:
@@ -240,6 +281,21 @@ async def websocket_endpoint(ws: WebSocket):
                     elif not is_ready and (not track_url or client.get("ready_for") == track_url):
                         client["ready_for"] = None
                     await broadcast(state.to_clients_payload())
+                    await broadcast(state.to_sync_summary_payload())
+
+            elif msg_type == "sync_report":
+                client = state.clients.get(ws)
+                if client is not None:
+                    rtt = msg.get("best_rtt_ms")
+                    offset = msg.get("clock_offset_ms")
+                    latency = msg.get("latency_offset_ms")
+                    if isinstance(rtt, (int, float)) and rtt >= 0 and rtt < 60000:
+                        client["best_rtt_ms"] = round(float(rtt), 2)
+                    if isinstance(offset, (int, float)) and abs(offset) < 86400000:
+                        client["clock_offset_ms"] = round(float(offset), 2)
+                    if isinstance(latency, (int, float)):
+                        client["latency_offset_ms"] = max(-100, min(100, int(round(latency))))
+                    await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "select_track":
                 url = msg.get("url")
@@ -345,9 +401,11 @@ async def websocket_endpoint(ws: WebSocket):
     except WebSocketDisconnect:
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
+        await broadcast(state.to_sync_summary_payload())
     except Exception:
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
+        await broadcast(state.to_sync_summary_payload())
 
 
 if __name__ == "__main__":
