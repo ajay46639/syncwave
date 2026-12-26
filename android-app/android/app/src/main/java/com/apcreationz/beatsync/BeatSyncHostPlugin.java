@@ -1,17 +1,59 @@
 package com.apcreationz.beatsync;
 
+import android.Manifest;
+import android.os.Build;
+
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.IOException;
 import java.net.ServerSocket;
 
-@CapacitorPlugin(name = "BeatSyncHost")
+@CapacitorPlugin(
+    name = "BeatSyncHost",
+    permissions = {
+        @Permission(alias = "audioMedia", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "audioLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+    }
+)
 public class BeatSyncHostPlugin extends Plugin {
     private static BeatSyncServer serverInstance = null;
+
+    private String getAudioAlias() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? "audioMedia" : "audioLegacy";
+    }
+
+    @PluginMethod
+    public void requestAudioPermission(PluginCall call) {
+        String alias = getAudioAlias();
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            if (serverInstance != null) {
+                serverInstance.broadcastTracksUpdated();
+            }
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias(alias, call, "audioPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void audioPermissionCallback(PluginCall call) {
+        boolean granted = getPermissionState(getAudioAlias()) == PermissionState.GRANTED;
+        if (granted && serverInstance != null) {
+            serverInstance.broadcastTracksUpdated();
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        call.resolve(ret);
+    }
 
     private static int choosePort(int preferred) {
         try (ServerSocket socket = new ServerSocket(preferred)) {
@@ -84,4 +126,3 @@ public class BeatSyncHostPlugin extends Plugin {
         return ret;
     }
 }
-

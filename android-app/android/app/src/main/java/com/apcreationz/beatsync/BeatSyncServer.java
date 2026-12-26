@@ -1,10 +1,15 @@
 package com.apcreationz.beatsync;
 
+import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.MediaStore;
 import android.util.Log;
 
 import com.google.zxing.BarcodeFormat;
@@ -78,12 +83,35 @@ public class BeatSyncServer extends NanoWSD {
         }
     }
 
+    private static class DeviceTrack {
+        final String id;
+        final Uri uri;
+        final String name;
+        final String url;
+        final long sizeBytes;
+        final long modifiedMs;
+        final double durationSec;
+        final String mimeType;
+
+        DeviceTrack(String id, Uri uri, String name, String url, long sizeBytes, long modifiedMs, double durationSec, String mimeType) {
+            this.id = id;
+            this.uri = uri;
+            this.name = name;
+            this.url = url;
+            this.sizeBytes = sizeBytes;
+            this.modifiedMs = modifiedMs;
+            this.durationSec = durationSec;
+            this.mimeType = mimeType;
+        }
+    }
+
     private final Context context;
     private final File musicDir;
     private final int boundPort;
 
     private final Object stateLock = new Object();
     private final ConcurrentHashMap<BeatSyncWebSocket, ClientInfo> clients = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, DeviceTrack> deviceTracks = new ConcurrentHashMap<>();
     private final List<QueueItem> queue = new ArrayList<>();
 
     private String trackUrl = null;
@@ -187,6 +215,87 @@ public class BeatSyncServer extends NanoWSD {
         return files;
     }
 
+    private List<DeviceTrack> scanDeviceMusic() {
+        List<DeviceTrack> found = new ArrayList<>();
+        deviceTracks.clear();
+        try {
+            ContentResolver resolver = context.getContentResolver();
+            Uri collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            String[] projection = new String[]{
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.DISPLAY_NAME,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.SIZE,
+                    MediaStore.Audio.Media.DATE_MODIFIED,
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.MIME_TYPE
+            };
+            String selection = MediaStore.Audio.Media.SIZE + " > ?";
+            String[] selectionArgs = new String[]{"50000"};
+            String sortOrder = MediaStore.Audio.Media.DATE_MODIFIED + " DESC";
+
+            try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+                if (cursor == null) {
+                    return found;
+                }
+                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                int displayCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
+                int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+                int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE);
+                int modCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                int durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
+                int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE);
+
+                while (cursor.moveToNext()) {
+                    long mediaId = cursor.getLong(idCol);
+                    String idStr = String.valueOf(mediaId);
+                    String displayName = cursor.getString(displayCol);
+                    String title = cursor.getString(titleCol);
+                    long sizeBytes = cursor.getLong(sizeCol);
+                    long modSec = cursor.getLong(modCol);
+                    long durMs = cursor.getLong(durCol);
+                    String mime = cursor.getString(mimeCol);
+
+                    String cleanName = (displayName != null && !displayName.trim().isEmpty())
+                            ? displayName.trim()
+                            : ((title != null && !title.trim().isEmpty()) ? title.trim() + ".mp3" : ("audio_" + idStr + ".mp3"));
+                    String urlName = cleanName.replaceAll("[^A-Za-z0-9._-]+", "_");
+                    if (urlName.isEmpty()) urlName = "audio_" + idStr + ".mp3";
+                    String lower = urlName.toLowerCase(Locale.ROOT);
+                    int dot = lower.lastIndexOf('.');
+                    if (dot < 0 || !ALLOWED_EXTS.contains(lower.substring(dot))) {
+                        continue;
+                    }
+
+                    Uri contentUri = ContentUris.withAppendedId(collection, mediaId);
+                    String url = "/device-music/" + idStr + "/" + urlName;
+                    String safeMime = (mime != null && !mime.isEmpty()) ? mime : guessMimeType(urlName);
+                    DeviceTrack track = new DeviceTrack(
+                            idStr,
+                            contentUri,
+                            cleanName,
+                            url,
+                            Math.max(0L, sizeBytes),
+                            Math.max(0L, modSec) * 1000L,
+                            durMs > 0 ? durMs / 1000.0 : 0.0,
+                            safeMime
+                    );
+                    deviceTracks.put(idStr, track);
+                    found.add(track);
+                }
+            }
+        } catch (SecurityException se) {
+            Log.i(TAG, "Audio permission not granted yet; skipping MediaStore scan.");
+        } catch (Exception e) {
+            Log.w(TAG, "MediaStore scan failed", e);
+        }
+        return found;
+    }
+
+    public void broadcastTracksUpdated() {
+        broadcastText(buildTracksUpdatedPayload());
+    }
+
     private JSONArray buildTracksArray() {
         JSONArray arr = new JSONArray();
         for (File f : listAudioFiles()) {
@@ -194,6 +303,24 @@ public class BeatSyncServer extends NanoWSD {
                 JSONObject obj = new JSONObject();
                 obj.put("name", f.getName());
                 obj.put("url", "/music/" + f.getName());
+                obj.put("size_bytes", f.length());
+                obj.put("modified_ms", f.lastModified());
+                obj.put("source", "host");
+                arr.put(obj);
+            } catch (JSONException ignored) {
+            }
+        }
+        for (DeviceTrack dt : scanDeviceMusic()) {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("name", dt.name);
+                obj.put("url", dt.url);
+                obj.put("size_bytes", dt.sizeBytes);
+                obj.put("modified_ms", dt.modifiedMs);
+                if (dt.durationSec > 0) {
+                    obj.put("duration", dt.durationSec);
+                }
+                obj.put("source", "device");
                 arr.put(obj);
             } catch (JSONException ignored) {
             }
@@ -368,6 +495,34 @@ public class BeatSyncServer extends NanoWSD {
                 return jsonError(Response.Status.FORBIDDEN, "Forbidden");
             }
             return serveAsset("beatsync/" + rel, guessMimeType(rel));
+        }
+
+        if (Method.GET.equals(method) && uri.startsWith("/device-music/")) {
+            String rest = uri.substring("/device-music/".length());
+            int slash = rest.indexOf('/');
+            String idStr = slash >= 0 ? rest.substring(0, slash) : rest;
+            DeviceTrack dt = deviceTracks.get(idStr);
+            if (dt == null) {
+                scanDeviceMusic();
+                dt = deviceTracks.get(idStr);
+            }
+            if (dt == null) {
+                return jsonError(Response.Status.NOT_FOUND, "Device track not found");
+            }
+            try {
+                InputStream is = context.getContentResolver().openInputStream(dt.uri);
+                if (is == null) {
+                    return jsonError(Response.Status.NOT_FOUND, "Unable to open audio stream");
+                }
+                Response res = dt.sizeBytes > 0
+                        ? newFixedLengthResponse(Response.Status.OK, dt.mimeType, is, dt.sizeBytes)
+                        : newChunkedResponse(Response.Status.OK, dt.mimeType, is);
+                res.addHeader("Accept-Ranges", "bytes");
+                res.addHeader("Cache-Control", "no-store");
+                return res;
+            } catch (Exception e) {
+                return jsonError(Response.Status.INTERNAL_ERROR, "Failed to stream device track: " + e.getMessage());
+            }
         }
 
         if (Method.GET.equals(method) && uri.startsWith("/music/")) {

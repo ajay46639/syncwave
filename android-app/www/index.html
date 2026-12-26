@@ -245,6 +245,10 @@
           return;
         }
         hostBtn.disabled = true;
+        if (hostPlugin.requestAudioPermission) {
+          setStatus("Requesting access to phone music...", "var(--green)");
+          try { await hostPlugin.requestAudioPermission(); } catch (permErr) {}
+        }
         setStatus("Starting embedded BeatSync host server...", "var(--green)");
         const res = await hostPlugin.startServer();
         const url = res && res.url ? res.url : `http://127.0.0.1:${res && res.port ? res.port : 8000}`;
