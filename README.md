@@ -38,27 +38,29 @@
 
 | Version | Status | Size | Highlights | Download |
 | --- | --- | --- | --- | --- |
-| **`v2.2.0`** | Upcoming *(Latest)* | TBD | 4-tab native music app UI (Home, Library, Storage, BeatSync), Liked Songs, persistent mini-player, browser APK CTA | [Coming on GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) |
+| **`v2.2.0`** | Latest Release | Built locally *(tag `v2.2.0`)* | 4-tab music app UI, Liked Songs, permanent Storage manager, Library search/sort, Android MediaStore music, standalone `youtubedl-android` downloader, background/lock-screen playback service | [Download from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) |
 | **`v2.1.0`** | Current Stable | 33.26 MB | Embedded Android host parity, saved custom device names, WebView-pinned QR/LAN navigation, 5s auto-ready, drag-and-drop queue, per-device volume | [syncwave-v2.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v2.1.0.apk) |
 | **`v1.1.0`** | Archived | 33.26 MB | Embedded NanoHTTPD/NanoWSD Android host server & offline ZXing QR generator | [syncwave-v1.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.1.0.apk) |
 | **`v1.0.0`** | Archived | 29.75 MB | Initial Capacitor Android wrapper with QR scanner, saved host & circular SyncWave logo | [syncwave-v1.0.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.0.0.apk) |
 | **`debug`** | Legacy | 29.75 MB | Original unversioned debug build | [SyncWave-debug.apk](https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk) |
 
-> **Note:** All APK binaries are stored in [`releases/`](./releases/). Because `v2.2.0` is currently in progress on `release/v2.2.0-dedicated-music-app`, download `syncwave-v2.1.0.apk` for the latest stable build until `v2.2.0` is built and uploaded.
+> **Note:** Versioned APKs are archived in [`releases/`](./releases/). Publish the newly built `v2.2.0` APK to [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) to make it the latest download.
 
 ---
 
 ## Features
 
-- **Minimal Light / Dark UI:** Crisp default light mode with a header sun/moon toggle (saved in `localStorage`) and a collapsed **`Sync Tuning & Audio Settings`** drawer so the main player stays clean on PC and mobile.
-- **Full Preload + Ready Handshake (5s Auto-Ready):** Every client downloads the track as an `ArrayBuffer` into RAM (`decodeAudioData`). Manual selections show a **`Ready (5s)`** countdown button (auto-sends ready after 5s if not tapped); **Play** gates until all devices are ready, and then starts everyone together with a `2.5s` scheduled start.
-- **Auto-Play Next Queue Song:** When a track finishes (or **Next ⏭** is clicked), all clients auto-load the next queued song, auto-report ready immediately, and auto-start in sync with a `2.5s` countdown.
-- **Drag-and-Drop Queue + Delete & Tick Marks:** Reorder **Up Next Queue** via `⋮⋮` drag handle on both desktop and mobile touch. Songs in the queue show a **`✓`** tick badge while **`+ Queue`** stays enabled for repeatable adds. Delete imported/uploaded songs safely with the **`🗑`** button.
-- **Custom Device Naming & Per-Device Volume:** Every connected user can save their own device name (persisted in `localStorage` and broadcast live to everyone) or tap **`✎`** to rename any device. Control each device's volume/mute individually from **Devices & Volume** (`GainNode`), or tap **Stop Local** to silence only your device without pausing others.
-- **2.5-Second Hardware-Clock Start & 10-Ping Calibration:** `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` with lowest-RTT NTP-style WebSocket bursts and **⟳ Sync Now** recalibration.
-- **URL Import & Song Search (`yt-dlp`):** Paste any supported audio/video URL or search YouTube directly from the PC/Termux host UI (`asyncio.to_thread`, non-blocking).
-- **QR Code Invite, mDNS & Auto-Open `start.bat`:** Double-clicking `start.bat` on Windows installs dependencies via `python -m pip`, auto-opens `http://127.0.0.1:8000` in your browser, prints an ASCII QR code, serves `/api/qr` inside the **Invite / QR** modal, and advertises `_beatsync._tcp.local.` via Zeroconf.
-- **Embedded Android Host Server (Capacitor):** Built-in NanoHTTPD + NanoWSD + offline ZXing QR generator inside the Android APK with full protocol parity with `server.py`.
+- **Native 4-Tab Music App UI (`v2.2.0`):** Clean light-mode default with Sun/Moon dark mode toggle (saved in `localStorage`), persistent **mini-player bar**, compact **Built by apcreationz** footer on all tabs, and identical layout on both Android APK and web browsers:
+  - **Home:** Local-first unified search (instant local match + automatic online `/api/search` fallback), **Import URL**, and **`+ Upload Audio`** for everyone including browser guests.
+  - **Library:** Live search bar, sorting (**Name**, **Date**, **Size**), **All Songs / ♥ Liked Songs** filter (`localStorage`-persisted), Heart toggle, direct **`+`** queue button with repeatable `✓` tick marks, and **Scan Phone Music** on Android (`MediaStore`).
+  - **Storage:** Permanent saved music library (never auto-deleted on close), powered by `GET /api/storage` with total space used, per-song **size (MB)** and **duration (`m:ss`)**, and **Delete** with confirmation dialog (`DELETE /api/tracks/{filename}`).
+  - **BeatSync:** Same Wi-Fi guide, **Host / Invite QR** modal, **`Ready (5s)`** countdown handshake, `X / Y Ready` pill, **Play / Pause / Next ⏭ / Stop Local / ⟳ Sync Now**, collapsed **`Sync Tuning`** drawer, desktop + mobile **drag-and-drop Up Next Queue**, and **Devices & Volume** with custom device naming.
+- **Standalone Android Downloader (`youtubedl-android` + `ffmpeg`):** Download and search online audio directly inside the Android APK (`POST /api/import-url`, `GET /api/search`, and `importUrlLocal`) — saved permanently in app storage (`files/music/`).
+- **Background & Lock-Screen Playback (Android):** Dedicated `SyncWavePlaybackService` foreground service (`foregroundServiceType="mediaPlayback"`) holding `WakeLock` and `WifiLock` with a persistent media notification (**Play / Pause / Stop**), keeping both solo playback and BeatSync LAN hosting alive with the screen locked.
+- **Full Preload + 2.5s Hardware-Clock Sync:** Every client decodes tracks into RAM (`decodeAudioData`), calibrates with a 10-ping lowest-RTT NTP burst, and schedules `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` directly on the hardware clock.
+- **Auto-Play Next Queue Song:** When a track ends (or **Next ⏭** is tapped), all connected devices auto-load, auto-report ready immediately, and auto-start in lockstep with a `2.5s` countdown.
+- **QR Code Invite, mDNS & Auto-Open `start.bat`:** Double-clicking `start.bat` on Windows installs dependencies via `python -m pip`, auto-opens `http://127.0.0.1:8000` in your browser, prints an ASCII QR code, serves `/api/qr`, and advertises `_beatsync._tcp.local.` via Zeroconf.
+- **Embedded Android Host Server (Capacitor):** Built-in NanoHTTPD + NanoWSD + offline ZXing QR generator with full protocol parity with `server.py` and WebView-pinned QR/LAN navigation.
 
 ---
 
@@ -142,7 +144,9 @@ flowchart LR
 | --- | --- | --- |
 | `/` | `GET` | Serves the SyncWave web client (`static/index.html`) |
 | `/ws` | `WS` | Clock pings, room state, readiness, queue, and sync reports |
-| `/api/tracks` | `GET` | Lists playable audio files in `music/` |
+| `/api/tracks` | `GET` | Lists playable audio files in `music/` (plus Android `MediaStore` tracks) |
+| `/api/storage` | `GET` | Returns every track's `size_bytes`, `duration_sec`, and `total_bytes` |
+| `/api/tracks/{filename}` | `DELETE` | Safely deletes a host track and cleans it from the queue |
 | `/api/upload` | `POST` | Uploads an audio file without interrupting active playback |
 | `/api/import-url` | `POST` | Downloads audio from a URL via `yt-dlp` in a background thread |
 | `/api/search?q=...` | `GET` | Returns top 5 `yt-dlp` search results (`extract_flat=True`) |
