@@ -1294,7 +1294,7 @@
           </div>
           <div class="bs-room-actions">
             <button id="bsInviteBtn" type="button" class="invite-btn">Host Room / QR</button>
-            <button id="bsJoinRoomBtn" type="button" class="secondary hidden">Join Room (QR)</button>
+            <button id="bsJoinRoomBtn" type="button" class="secondary hidden">Scan Host QR</button>
             <label class="upload-label" for="fileInput">+ Upload Audio</label>
           </div>
           <div id="bsUploadStatus" class="upload-status"></div>
@@ -1738,6 +1738,16 @@
         inviteUrlTextEl.textContent = currentInviteUrl;
       }
     }
+    async function saveLastHostUrl(url) {
+      try {
+        const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+        if (prefs && prefs.set) {
+          await prefs.set({ key: "beatsync_last_host_url", value: url });
+        }
+      } catch (e) {}
+      try { localStorage.setItem("beatsync_last_host_url", url); } catch (e) {}
+    }
+
     bsJoinRoomBtn.addEventListener("click", async () => {
       try {
         const scanner = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
@@ -1751,18 +1761,24 @@
           const barcode = result && result.barcodes && result.barcodes[0];
           const value = barcode && (barcode.rawValue || barcode.displayValue);
           if (value && (value.startsWith("http://") || value.startsWith("https://"))) {
-            window.location.href = value;
+            const cleanUrl = value.trim().replace(/\/+$/, "");
+            await saveLastHostUrl(cleanUrl);
+            window.location.href = cleanUrl;
             return;
           }
         }
         const manualUrl = prompt("Enter host room URL (e.g. http://192.168.1.45:8000):");
         if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
-          window.location.href = manualUrl.trim();
+          const cleanUrl = manualUrl.trim().replace(/\/+$/, "");
+          await saveLastHostUrl(cleanUrl);
+          window.location.href = cleanUrl;
         }
       } catch (e) {
         const manualUrl = prompt("Enter host room URL (e.g. http://192.168.1.45:8000):");
         if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
-          window.location.href = manualUrl.trim();
+          const cleanUrl = manualUrl.trim().replace(/\/+$/, "");
+          await saveLastHostUrl(cleanUrl);
+          window.location.href = cleanUrl;
         }
       }
     });
@@ -1813,13 +1829,21 @@
       setImportBusy(true);
       setImportStatus("Downloading to your Library...", "var(--green)");
       try {
-        const res = await fetch("/api/import-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
+        const hostPlugin = IS_NATIVE_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+        const isGuestHost = location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
+        let data = null;
+        if (hostPlugin && hostPlugin.importUrlLocal && isGuestHost) {
+          const localRes = await hostPlugin.importUrlLocal({ url, uploadToHostUrl: location.origin });
+          data = { name: localRes && localRes.name ? localRes.name : "Imported Track" };
+        } else {
+          const res = await fetch("/api/import-url", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url }),
+          });
+          data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
+        }
         setImportStatus(`Saved to Library: ${data.name}`, "var(--green)");
         importInput.value = "";
         searchResultsEl.innerHTML = "";
@@ -2460,23 +2484,85 @@
       if (roomState) applyRoomState(roomState);
     });
 
+    let heartbeatTimer = null;
+    let wsReconnectAttempts = 0;
+    let wsReconnectTimer = null;
+
+    function stopHeartbeat() {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+    }
+    function startHeartbeat() {
+      stopHeartbeat();
+      heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "heartbeat" }));
+        }
+      }, 5000);
+    }
+    function scheduleReconnect() {
+      if (wsReconnectTimer) return;
+      const delay = Math.min(6000, 1000 * Math.pow(2, Math.min(wsReconnectAttempts, 3)));
+      wsReconnectAttempts += 1;
+      wsReconnectTimer = setTimeout(() => {
+        wsReconnectTimer = null;
+        if (!ws || ws.readyState === WebSocket.CLOSED) {
+          connectWS();
+        }
+      }, delay);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (!ws || ws.readyState === WebSocket.CLOSED) {
+          wsReconnectAttempts = 0;
+          if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+          connectWS();
+        } else if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "heartbeat" }));
+        }
+      }
+    });
+    window.addEventListener("online", () => {
+      if (!ws || ws.readyState === WebSocket.CLOSED) {
+        wsReconnectAttempts = 0;
+        if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+        connectWS();
+      }
+    });
+
     function connectWS() {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/ws`);
 
       ws.onopen = () => {
+        wsReconnectAttempts = 0;
+        if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
         connDot.classList.add("connected");
         reportedReadyUrl = null;
+        startHeartbeat();
         burstCalibrateClock();
         scheduleSyncReport();
       };
       ws.onclose = () => {
+        stopHeartbeat();
         connDot.classList.remove("connected");
         reportedReadyUrl = null;
-        setTimeout(connectWS, 1500);
+        scheduleReconnect();
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch (e) {}
       };
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
+        if (msg.type === "heartbeat_ack") {
+          return;
+        }
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;

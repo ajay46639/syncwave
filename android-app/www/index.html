@@ -201,7 +201,15 @@
         const result = await scanner.scan();
         const barcode = result && result.barcodes && result.barcodes[0];
         const value = barcode && (barcode.rawValue || barcode.displayValue);
-        if (value) connectToUrl(value);
+        if (value) {
+          const clean = value.trim().replace(/\/+$/, "");
+          try {
+            const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+            if (prefs && prefs.set) await prefs.set({ key: "beatsync_last_host_url", value: clean });
+          } catch (e) {}
+          try { localStorage.setItem("beatsync_last_host_url", clean); } catch (e) {}
+          connectToUrl(clean);
+        }
       } catch (err) {
         fallbackMsg.textContent = "Scan cancelled or failed.";
       }

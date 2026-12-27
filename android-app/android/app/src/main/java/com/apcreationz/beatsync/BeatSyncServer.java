@@ -49,6 +49,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import fi.iki.elonen.NanoHTTPD;
 import fi.iki.elonen.NanoWSD;
@@ -56,6 +59,7 @@ import fi.iki.elonen.NanoWSD;
 public class BeatSyncServer extends NanoWSD {
     private static final String TAG = "BeatSyncServer";
     private static final double FUTURE_START_DELAY_MS = 2500.0;
+    private static final long CLIENT_HEARTBEAT_TIMEOUT_MS = 20000L;
     private static final Set<String> ALLOWED_EXTS = new HashSet<>(Arrays.asList(
             ".mp3", ".wav", ".ogg", ".opus", ".m4a", ".flac", ".aac", ".webm"
     ));
@@ -72,6 +76,7 @@ public class BeatSyncServer extends NanoWSD {
         volatile int latencyOffsetMs = 0;
         volatile int volume = 100;
         volatile boolean muted = false;
+        volatile long lastSeenMs = System.currentTimeMillis();
 
         ClientInfo(int id, String label) {
             this.id = id;
@@ -122,6 +127,7 @@ public class BeatSyncServer extends NanoWSD {
     private final ConcurrentHashMap<String, DeviceTrack> deviceTracks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Double> durationCache = new ConcurrentHashMap<>();
     private final List<QueueItem> queue = new ArrayList<>();
+    private final ScheduledExecutorService heartbeatPruner = Executors.newSingleThreadScheduledExecutor();
 
     private String trackUrl = null;
     private String trackName = null;
@@ -150,6 +156,40 @@ public class BeatSyncServer extends NanoWSD {
             this.trackUrl = "/music/" + first.getName();
             this.trackName = first.getName();
         }
+        startHeartbeatPruner();
+    }
+
+    private void startHeartbeatPruner() {
+        heartbeatPruner.scheduleAtFixedRate(() -> {
+            long now = System.currentTimeMillis();
+            List<BeatSyncWebSocket> stale = new ArrayList<>();
+            for (Map.Entry<BeatSyncWebSocket, ClientInfo> entry : clients.entrySet()) {
+                if (now - entry.getValue().lastSeenMs > CLIENT_HEARTBEAT_TIMEOUT_MS) {
+                    stale.add(entry.getKey());
+                }
+            }
+            if (!stale.isEmpty()) {
+                for (BeatSyncWebSocket socket : stale) {
+                    clients.remove(socket);
+                    try {
+                        socket.close(WebSocketFrame.CloseCode.GoingAway, "heartbeat timeout", false);
+                    } catch (Exception ignored) {
+                    }
+                }
+                broadcastText(buildClientsPayload());
+                broadcastText(buildSyncSummaryPayload());
+                maybeTriggerAllReadyAutoplay();
+            }
+        }, 5, 5, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void stop() {
+        try {
+            heartbeatPruner.shutdownNow();
+        } catch (Exception ignored) {
+        }
+        super.stop();
     }
 
     private void migrateLegacyMusicDir() {
@@ -1322,8 +1362,17 @@ public class BeatSyncServer extends NanoWSD {
             try {
                 JSONObject msg = new JSONObject(payload);
                 String type = msg.optString("type", "");
+                ClientInfo sender = clients.get(this);
+                if (sender != null) {
+                    sender.lastSeenMs = System.currentTimeMillis();
+                }
 
-                if ("ping".equals(type)) {
+                if ("heartbeat".equals(type)) {
+                    JSONObject ack = new JSONObject();
+                    ack.put("type", "heartbeat_ack");
+                    ack.put("server_now_ms", nowMs());
+                    send(ack.toString());
+                } else if ("ping".equals(type)) {
                     double recvMs = nowMs();
                     JSONObject pong = new JSONObject();
                     pong.put("type", "pong");

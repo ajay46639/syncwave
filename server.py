@@ -90,12 +90,39 @@ def print_qr_in_terminal(url: str) -> None:
         print(f"  (Terminal QR unavailable: {exc})")
 
 
+async def _heartbeat_pruner_loop():
+    while True:
+        await asyncio.sleep(5)
+        now = server_now_ms()
+        stale = [
+            ws
+            for ws, c in list(state.clients.items())
+            if (now - float(c.get("last_seen_ms", now))) > CLIENT_HEARTBEAT_TIMEOUT_MS
+        ]
+        if stale:
+            for ws in stale:
+                state.clients.pop(ws, None)
+                try:
+                    await ws.close(code=1001, reason="heartbeat timeout")
+                except Exception:
+                    pass
+            await broadcast(state.to_clients_payload())
+            await broadcast(state.to_sync_summary_payload())
+            await maybe_trigger_all_ready_autoplay()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await asyncio.to_thread(_register_mdns_sync, SERVER_PORT)
+    pruner_task = asyncio.create_task(_heartbeat_pruner_loop())
     try:
         yield
     finally:
+        pruner_task.cancel()
+        try:
+            await pruner_task
+        except (asyncio.CancelledError, Exception):
+            pass
         await asyncio.to_thread(_unregister_mdns_sync)
 
 
@@ -105,6 +132,7 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 MUSIC_DIR = BASE_DIR / "music"
 FUTURE_START_DELAY_MS = 2500.0
+CLIENT_HEARTBEAT_TIMEOUT_MS = 20000.0
 
 STATIC_DIR.mkdir(exist_ok=True)
 MUSIC_DIR.mkdir(exist_ok=True)
@@ -695,6 +723,7 @@ async def websocket_endpoint(ws: WebSocket):
         "label": client_label,
         "name": client_label,
         "joined_at": server_now_ms(),
+        "last_seen_ms": server_now_ms(),
         "ready_for": None,
         "best_rtt_ms": None,
         "clock_offset_ms": None,
@@ -720,8 +749,21 @@ async def websocket_endpoint(ws: WebSocket):
             raw = await ws.receive_text()
             msg = json.loads(raw)
             msg_type = msg.get("type")
+            active_client = state.clients.get(ws)
+            if active_client is not None:
+                active_client["last_seen_ms"] = server_now_ms()
 
-            if msg_type == "ping":
+            if msg_type == "heartbeat":
+                await ws.send_text(
+                    json.dumps(
+                        {
+                            "type": "heartbeat_ack",
+                            "server_now_ms": server_now_ms(),
+                        }
+                    )
+                )
+
+            elif msg_type == "ping":
                 await ws.send_text(
                     json.dumps(
                         {
