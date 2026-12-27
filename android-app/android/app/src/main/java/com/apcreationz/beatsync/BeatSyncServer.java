@@ -128,6 +128,25 @@ public class BeatSyncServer extends NanoWSD {
     private final ConcurrentHashMap<String, Double> durationCache = new ConcurrentHashMap<>();
     private final List<QueueItem> queue = new ArrayList<>();
     private final ScheduledExecutorService heartbeatPruner = Executors.newSingleThreadScheduledExecutor();
+    private volatile boolean hostingEnabled = false;
+
+    public void setHostingEnabled(boolean enabled) {
+        this.hostingEnabled = enabled;
+    }
+
+    public boolean isHostingEnabled() {
+        return hostingEnabled;
+    }
+
+    private static boolean isLoopbackClient(IHTTPSession session) {
+        if (session == null) return false;
+        String ip = session.getRemoteIpAddress();
+        if (ip == null) return false;
+        return "127.0.0.1".equals(ip)
+                || "::1".equals(ip)
+                || "0:0:0:0:0:0:0:1".equals(ip)
+                || "localhost".equalsIgnoreCase(ip);
+    }
 
     private String trackUrl = null;
     private String trackName = null;
@@ -858,6 +877,9 @@ public class BeatSyncServer extends NanoWSD {
 
     @Override
     protected Response serveHttp(IHTTPSession session) {
+        if (!hostingEnabled && !isLoopbackClient(session)) {
+            return jsonError(Response.Status.FORBIDDEN, "Host room is not active on this phone.");
+        }
         String uri = session.getUri();
         Method method = session.getMethod();
         if (uri == null) {

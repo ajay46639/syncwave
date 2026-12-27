@@ -200,6 +200,7 @@ public class BeatSyncHostPlugin extends Plugin {
         if (serverInstance != null) {
             if (!silent) {
                 hostingModeActive = true;
+                serverInstance.setHostingEnabled(true);
                 SyncWavePlaybackService.startOrUpdate(getContext(), "Hosting BeatSync Room", false, true);
             }
             call.resolve(buildStatusObject(true));
@@ -208,6 +209,7 @@ public class BeatSyncHostPlugin extends Plugin {
         int port = choosePort(8000);
         try {
             BeatSyncServer server = new BeatSyncServer(getContext(), port);
+            server.setHostingEnabled(!silent);
             // 0 timeout prevents NanoWSD from dropping idle WebSocket clients
             server.start(0, false);
             serverInstance = server;
@@ -220,6 +222,7 @@ public class BeatSyncHostPlugin extends Plugin {
             try {
                 int fallbackPort = choosePort(0);
                 BeatSyncServer server = new BeatSyncServer(getContext(), fallbackPort);
+                server.setHostingEnabled(!silent);
                 server.start(0, false);
                 serverInstance = server;
                 if (!silent) {
@@ -234,9 +237,20 @@ public class BeatSyncHostPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void stopHosting(PluginCall call) {
+        hostingModeActive = false;
+        if (serverInstance != null) {
+            serverInstance.setHostingEnabled(false);
+        }
+        SyncWavePlaybackService.stop(getContext());
+        call.resolve(buildStatusObject(serverInstance != null));
+    }
+
+    @PluginMethod
     public void stopServer(PluginCall call) {
         hostingModeActive = false;
         if (serverInstance != null) {
+            serverInstance.setHostingEnabled(false);
             try {
                 serverInstance.stop();
             } catch (Exception ignored) {

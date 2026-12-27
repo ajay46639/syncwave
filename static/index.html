@@ -1176,11 +1176,6 @@
     </div>
 
     <main id="appScroll" class="app-scroll">
-      <div id="unlockBanner" class="card unlock-banner">
-        <p>Tap once to unlock audio playback.</p>
-        <button id="joinBtn" type="button">Enable Audio</button>
-      </div>
-
       <div id="appDownloadBanner" class="card app-banner hidden">
         <div class="app-banner-info">
           <div class="app-banner-title">Get SyncWave for Android (v2.2.0)</div>
@@ -1290,10 +1285,11 @@
         <div class="card bs-room-card">
           <div class="bs-room-top">
             <span>Keep devices on the <strong>same Wi-Fi or hotspot</strong>.</span>
-            <span id="bsRoomStatusTag" class="platform-tag">Local Ready</span>
+            <span id="bsRoomStatusTag" class="platform-tag">Solo Mode</span>
           </div>
           <div class="bs-room-actions">
-            <button id="bsInviteBtn" type="button" class="invite-btn">Host Room / QR</button>
+            <button id="bsInviteBtn" type="button" class="invite-btn">Host Room</button>
+            <button id="bsStopHostBtn" type="button" class="secondary hidden">Stop Hosting</button>
             <button id="bsJoinRoomBtn" type="button" class="secondary hidden">Scan Host QR</button>
             <label class="upload-label" for="fileInput">+ Upload Audio</label>
           </div>
@@ -1454,6 +1450,7 @@
     const bsUploadStatusEl = document.getElementById("bsUploadStatus");
     const bsRoomStatusTagEl = document.getElementById("bsRoomStatusTag");
     const bsJoinRoomBtn = document.getElementById("bsJoinRoomBtn");
+    const bsStopHostBtn = document.getElementById("bsStopHostBtn");
 
     appDownloadLinkEl.href = APP_DOWNLOAD_URL;
 
@@ -1596,8 +1593,6 @@
     const readyActionRowEl = document.getElementById("readyActionRow");
     const readyBtn = document.getElementById("readyBtn");
     const syncMetricsEl = document.getElementById("syncMetrics");
-    const unlockBanner = document.getElementById("unlockBanner");
-    const joinBtn = document.getElementById("joinBtn");
     const trackTitleEl = document.getElementById("trackTitle");
     const syncStatusEl = document.getElementById("syncStatus");
     const seekBar = document.getElementById("seekBar");
@@ -1712,8 +1707,36 @@
       fetchTracks().then(fetchStorage);
     });
 
-    // Invite QR modal & native BeatSync room hosting/joining
+    // Invite QR modal & manual BeatSync room hosting/joining
     let currentInviteUrl = "";
+    async function syncHostButtonState() {
+      if (!IS_NATIVE_APP) return;
+      try {
+        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+        if (hostPlugin && hostPlugin.getStatus) {
+          const st = await hostPlugin.getStatus();
+          const hosting = Boolean(st && st.hosting);
+          bsRoomStatusTagEl.textContent = hosting ? "Hosting Room" : "Solo Mode";
+          bsInviteBtn.textContent = hosting ? "Invite / QR" : "Host Room";
+          bsStopHostBtn.classList.toggle("hidden", !hosting);
+        }
+      } catch (e) {}
+    }
+    syncHostButtonState();
+
+    bsStopHostBtn.addEventListener("click", async () => {
+      try {
+        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+        if (hostPlugin && hostPlugin.stopHosting) {
+          await hostPlugin.stopHosting();
+          bsRoomStatusTagEl.textContent = "Solo Mode";
+          bsInviteBtn.textContent = "Host Room";
+          bsStopHostBtn.classList.add("hidden");
+          showUploadStatus("Hosting stopped. Listening in Solo Mode.", false, 2600);
+        }
+      } catch (e) {}
+    });
+
     async function openInviteModal() {
       if (IS_NATIVE_APP) {
         try {
@@ -1721,6 +1744,8 @@
           if (hostPlugin && hostPlugin.startServer) {
             await hostPlugin.startServer({ silent: false });
             bsRoomStatusTagEl.textContent = "Hosting Room";
+            bsInviteBtn.textContent = "Invite / QR";
+            bsStopHostBtn.classList.remove("hidden");
           }
         } catch (e) {}
       }
@@ -2037,8 +2062,11 @@
     }
 
     function applyLocalGain() {
-      if (!gainNode || !audioCtx) return;
       const targetGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
+      if (typeof soloAudio !== "undefined" && soloAudio) {
+        soloAudio.volume = targetGain;
+      }
+      if (!gainNode || !audioCtx) return;
       try { gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.015); }
       catch (e) { gainNode.gain.value = targetGain; }
     }
@@ -2165,6 +2193,62 @@
       });
     }
 
+    // True Solo Local Playback (Library clicks play locally without affecting BeatSync room)
+    const soloAudio = new Audio();
+    soloAudio.preload = "auto";
+    let soloMode = false;
+    let soloUrl = null;
+    let soloName = null;
+
+    function stopSoloAudio() {
+      soloMode = false;
+      try { soloAudio.pause(); } catch (e) {}
+    }
+
+    function playSoloTrack(t) {
+      if (!t || !t.url) return;
+      clearAutoReadyCountdown();
+      stopCurrentSource();
+      soloMode = true;
+      soloUrl = t.url;
+      soloName = t.name;
+      soloAudio.src = t.url;
+      soloAudio.volume = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
+      miniTrackTitleEl.textContent = t.name;
+      miniTrackStatusEl.textContent = "Solo · Playing";
+      miniPlayPauseBtn.textContent = "Pause";
+      soloAudio.play().then(() => {
+        syncNativePlaybackNotification(t.name, true);
+        renderAllTrackViews();
+      }).catch(() => {
+        miniTrackStatusEl.textContent = "Solo · Tap Play";
+        miniPlayPauseBtn.textContent = "Play";
+      });
+    }
+
+    soloAudio.addEventListener("timeupdate", () => {
+      if (!soloMode) return;
+      const dur = soloAudio.duration;
+      const cur = soloAudio.currentTime || 0;
+      if (isFinite(dur) && dur > 0) {
+        miniProgressFillEl.style.width = `${(cur / dur) * 100}%`;
+        cacheDuration(soloUrl, dur);
+      }
+      miniTrackStatusEl.textContent = soloAudio.paused ? "Solo · Paused" : "Solo · Playing";
+      miniPlayPauseBtn.textContent = soloAudio.paused ? "Play" : "Pause";
+    });
+
+    soloAudio.addEventListener("ended", () => {
+      if (!soloMode) return;
+      miniTrackStatusEl.textContent = "Solo · Ended";
+      miniPlayPauseBtn.textContent = "Play";
+      syncNativePlaybackNotification(soloName || "SyncWave", false);
+      const idx = cachedTracks.findIndex((x) => x.url === soloUrl);
+      if (idx >= 0 && idx + 1 < cachedTracks.length) {
+        playSoloTrack(cachedTracks[idx + 1]);
+      }
+    });
+
     async function unlockAudio() {
       const ctx = ensureAudioContext();
       if (!ctx) return;
@@ -2177,11 +2261,19 @@
         src.start(0);
       } catch (e) {}
       audioUnlocked = true;
-      unlockBanner.classList.add("hidden");
       if (pendingRawBuffer && pendingRawUrl && roomState && roomState.track_url === pendingRawUrl) {
         await decodePendingBuffer(pendingRawUrl, pendingRawBuffer);
       }
     }
+
+    // Silently unlock Web Audio on first user interaction (zero banner clutter)
+    function _silentUnlockOnce() {
+      if (!audioUnlocked) {
+        unlockAudio().catch(() => {});
+      }
+    }
+    document.addEventListener("pointerdown", _silentUnlockOnce, { once: true, passive: true });
+    document.addEventListener("click", _silentUnlockOnce, { once: true, passive: true });
 
     function stopCurrentSource() {
       if (sourceNode) {
@@ -2233,7 +2325,7 @@
 
     function setSyncStatus(text) {
       syncStatusEl.textContent = text;
-      miniTrackStatusEl.textContent = text;
+      if (!soloMode) miniTrackStatusEl.textContent = text;
     }
 
     // Background & lock-screen notification + MediaSession integration
@@ -2478,11 +2570,7 @@
       }
     }
 
-    joinBtn.addEventListener("click", async () => {
-      await unlockAudio();
-      burstCalibrateClock();
-      if (roomState) applyRoomState(roomState);
-    });
+    // Audio unlock happens automatically on first user gesture.
 
     let heartbeatTimer = null;
     let wsReconnectAttempts = 0;
@@ -2686,7 +2774,7 @@
       if (!state.is_playing) {
         awaitingRecalibrateApply = false;
         stopCurrentSource();
-        syncNativePlaybackNotification(title, false);
+        if (!soloMode) syncNativePlaybackNotification(title, false);
         const pausedPos = Math.max(0, Math.min(state.anchor_position_sec, activeBuffer.duration));
         scheduledStartOffsetSec = pausedPos;
         if (!isSeeking) {
@@ -2709,9 +2797,13 @@
         return;
       }
 
+      if (soloMode && state.is_playing) {
+        stopSoloAudio();
+        miniTrackTitleEl.textContent = title;
+      }
       if (!audioUnlocked) {
         stopCurrentSource();
-        setSyncStatus("Playing — tap 'Join Sync Session'");
+        setSyncStatus("Ready — tap Play");
         updateReadyControls();
         return;
       }
@@ -2816,6 +2908,7 @@
 
     async function handlePlayClick() {
       if (!audioUnlocked) await unlockAudio();
+      if (soloMode) stopSoloAudio();
       if (localStopped) {
         localStopped = false;
         updateLocalStopButton();
@@ -2844,6 +2937,20 @@
     nextBtn.addEventListener("click", handleNextClick);
     miniNextBtn.addEventListener("click", handleNextClick);
     miniPlayPauseBtn.addEventListener("click", () => {
+      if (soloMode) {
+        if (soloAudio.paused) {
+          soloAudio.play().catch(() => {});
+          miniTrackStatusEl.textContent = "Solo · Playing";
+          miniPlayPauseBtn.textContent = "Pause";
+          syncNativePlaybackNotification(soloName || "SyncWave", true);
+        } else {
+          soloAudio.pause();
+          miniTrackStatusEl.textContent = "Solo · Paused";
+          miniPlayPauseBtn.textContent = "Play";
+          syncNativePlaybackNotification(soloName || "SyncWave", false);
+        }
+        return;
+      }
       if (roomState && roomState.is_playing && !localStopped) handlePauseClick();
       else handlePlayClick();
     });
@@ -3061,7 +3168,7 @@
     // Shared Track Row Builder (Home & Library)
     function createSongRow(t, queuedUrls, opts = {}) {
       const li = document.createElement("li");
-      const isActive = roomState && roomState.track_url === t.url;
+      const isActive = soloMode && soloUrl === t.url;
       const isQueued = queuedUrls.has(t.url);
       const isLiked = likedUrls.has(t.url);
       li.className = "track-item" + (isActive ? " active" : "");
@@ -3095,13 +3202,6 @@
 
       const actions = document.createElement("div");
       actions.className = "track-actions";
-
-      if (isActive) {
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = activeBufferUrl === t.url ? "READY" : "LOAD";
-        actions.appendChild(badge);
-      }
 
       if (opts.showLike !== false) {
         const heartBtn = document.createElement("button");
@@ -3168,10 +3268,7 @@
 
       li.onclick = async () => {
         if (!audioUnlocked) await unlockAudio();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "select_track", url: t.url, name: t.name }));
-        }
-        switchTab("beatsync");
+        playSoloTrack(t);
       };
       return li;
     }
