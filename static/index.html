@@ -1138,6 +1138,237 @@
       gap: 8px;
       margin-top: 6px;
     }
+    /* Spotify-style circular queue button */
+    button.queue-circle-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      border: 1.5px solid var(--panel-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
+    }
+    button.queue-circle-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    button.queue-circle-btn.is-queued {
+      background: var(--green);
+      border-color: var(--green);
+      color: var(--green-text);
+      font-size: 0.85rem;
+    }
+    button.queue-circle-btn.is-queued:hover:not(:disabled) {
+      background: var(--green);
+      color: var(--green-text);
+      filter: brightness(1.06);
+    }
+    button.more-dots-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    button.more-dots-btn:hover:not(:disabled) {
+      background: var(--panel-soft);
+      color: var(--text);
+    }
+
+    /* Animated Device Accordion Drawers */
+    .device-card {
+      border-radius: 11px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      overflow: hidden;
+      transition: border-color 0.18s ease;
+    }
+    .device-card.expanded {
+      border-color: var(--accent);
+    }
+    .device-row-head {
+      width: 100%;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      border-radius: 0;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-align: left;
+    }
+    .device-row-head:hover:not(:disabled) {
+      background: rgba(79, 70, 229, 0.04);
+    }
+    .device-row-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .device-chevron {
+      display: inline-block;
+      transition: transform 0.22s ease;
+      font-size: 0.76rem;
+    }
+    .device-card.expanded .device-chevron {
+      transform: rotate(180deg);
+    }
+    .device-drawer-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .device-card.expanded .device-drawer-wrap {
+      grid-template-rows: 1fr;
+    }
+    .device-drawer-inner {
+      overflow: hidden;
+    }
+    .device-drawer-body {
+      padding: 4px 12px 12px;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .device-drawer-vol {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+    }
+    .device-drawer-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .device-nudge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .device-nudge-row button {
+      flex: 1 1 auto;
+      padding: 5px 6px;
+      font-size: 0.72rem;
+    }
+
+    /* Custom Bottom Sheet & Dialog Modals */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--backdrop);
+      backdrop-filter: blur(3px);
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      z-index: 1100;
+      padding: 0;
+    }
+    .sheet-card {
+      width: 100%;
+      max-width: 600px;
+      background: var(--panel);
+      border-top: 1px solid var(--panel-border);
+      border-radius: 18px 18px 0 0;
+      padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.22);
+      animation: sheetUp 0.18s ease-out;
+    }
+    @keyframes sheetUp {
+      from { transform: translateY(24px); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--panel-border);
+      margin: 0 auto 6px;
+    }
+    .sheet-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+      padding: 2px 6px 8px;
+      border-bottom: 1px solid var(--panel-border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sheet-action {
+      width: 100%;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sheet-action:hover:not(:disabled) {
+      background: var(--panel-soft);
+    }
+    .sheet-action.danger {
+      color: var(--danger);
+    }
+    .sheet-action.danger:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.08);
+    }
+    .dialog-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .dialog-actions button {
+      flex: 1;
+    }
+    .dialog-msg {
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 4px;
+    }
+    button.danger-solid {
+      background: var(--danger);
+      color: #ffffff;
+    }
+    button.danger-solid:hover:not(:disabled) {
+      filter: brightness(0.92);
+    }
   </style>
 </head>
 <body>
@@ -1155,6 +1386,34 @@
         <button id="copyInviteBtn" type="button" class="mini-btn">Copy</button>
       </div>
       <p class="invite-note">Scan with any phone camera to join directly in the browser.</p>
+    </div>
+  </div>
+
+  <!-- Custom Song Actions Bottom Sheet -->
+  <div id="songMenuModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card">
+      <div class="sheet-handle"></div>
+      <div id="songMenuTitle" class="sheet-title">Song options</div>
+      <button id="songMenuLikeBtn" type="button" class="sheet-action">♡ Like Song</button>
+      <button id="songMenuQueueBtn" type="button" class="sheet-action">＋ Add to Queue</button>
+      <button id="songMenuDeleteBtn" type="button" class="sheet-action danger">🗑 Delete Song</button>
+      <button id="songMenuCancelBtn" type="button" class="sheet-action" style="justify-content:center;color:var(--muted);">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Custom Styled Confirm / Alert / Prompt Modal -->
+  <div id="dialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="text-align:left;">
+      <div class="modal-header" style="margin-bottom:8px;">
+        <h3 id="dialogTitle">Confirm</h3>
+        <button id="dialogCloseBtn" type="button" class="mini-btn" aria-label="Close">×</button>
+      </div>
+      <p id="dialogMessage" class="dialog-msg"></p>
+      <input id="dialogInput" class="text-input hidden" type="text" style="margin-top:10px;" />
+      <div class="dialog-actions">
+        <button id="dialogCancelBtn" type="button" class="secondary">Cancel</button>
+        <button id="dialogConfirmBtn" type="button">OK</button>
+      </div>
     </div>
   </div>
 
@@ -1349,18 +1608,8 @@
 
       <div class="card">
         <div class="section-header">
-          <h3>Devices &amp; Volume</h3>
+          <h3>Devices</h3>
           <span id="devicesHeaderCount" class="queue-count">1 online</span>
-        </div>
-        <div class="device-name-bar">
-          <input
-            id="myDeviceNameInput"
-            class="text-input"
-            type="text"
-            maxlength="24"
-            placeholder="Your device name (e.g. Ajay's Phone)..."
-          />
-          <button id="saveDeviceNameBtn" type="button" class="secondary">Save</button>
         </div>
         <ul id="deviceList" class="device-list"></ul>
       </div>
@@ -1600,8 +1849,6 @@
     const clearQueueBtn = document.getElementById("clearQueueBtn");
     const deviceListEl = document.getElementById("deviceList");
     const devicesHeaderCountEl = document.getElementById("devicesHeaderCount");
-    const myDeviceNameInput = document.getElementById("myDeviceNameInput");
-    const saveDeviceNameBtn = document.getElementById("saveDeviceNameBtn");
     const trackListEl = document.getElementById("trackList");
     const libraryCountEl = document.getElementById("libraryCount");
     const libraryStorageTotalEl = document.getElementById("libraryStorageTotal");
@@ -1944,13 +2191,136 @@
     try {
       savedCustomDeviceName = (localStorage.getItem("syncwave_device_name") || "").trim().slice(0, 24);
     } catch (e) {}
-    if (savedCustomDeviceName) myDeviceNameInput.value = savedCustomDeviceName;
+    // Custom Styled Dialog Helpers (zero native alert/confirm/prompt popups)
+    const dialogModal = document.getElementById("dialogModal");
+    const dialogTitleEl = document.getElementById("dialogTitle");
+    const dialogMessageEl = document.getElementById("dialogMessage");
+    const dialogInputEl = document.getElementById("dialogInput");
+    const dialogCloseBtn = document.getElementById("dialogCloseBtn");
+    const dialogCancelBtn = document.getElementById("dialogCancelBtn");
+    const dialogConfirmBtn = document.getElementById("dialogConfirmBtn");
+    let activeDialogResolver = null;
+
+    function openCustomDialog({ title = "Notice", message = "", mode = "alert", confirmText = "OK", cancelText = "Cancel", defaultValue = "", placeholder = "", maxLength = 240, danger = false }) {
+      return new Promise((resolve) => {
+        activeDialogResolver = resolve;
+        dialogTitleEl.textContent = title;
+        dialogMessageEl.textContent = message;
+        dialogMessageEl.classList.toggle("hidden", !message);
+        dialogInputEl.classList.toggle("hidden", mode !== "prompt");
+        if (mode === "prompt") {
+          dialogInputEl.value = defaultValue;
+          dialogInputEl.placeholder = placeholder;
+          dialogInputEl.maxLength = maxLength;
+        }
+        dialogCancelBtn.classList.toggle("hidden", mode === "alert");
+        dialogCancelBtn.textContent = cancelText;
+        dialogConfirmBtn.textContent = confirmText;
+        dialogConfirmBtn.className = danger ? "danger-solid" : "";
+        dialogModal.classList.remove("hidden");
+        if (mode === "prompt") {
+          setTimeout(() => { dialogInputEl.focus(); dialogInputEl.select(); }, 40);
+        }
+      });
+    }
+    function closeCustomDialog(result) {
+      dialogModal.classList.add("hidden");
+      const fn = activeDialogResolver;
+      activeDialogResolver = null;
+      if (fn) fn(result);
+    }
+    dialogCloseBtn.addEventListener("click", () => closeCustomDialog(null));
+    dialogCancelBtn.addEventListener("click", () => closeCustomDialog(dialogInputEl.classList.contains("hidden") ? false : null));
+    dialogConfirmBtn.addEventListener("click", () => {
+      if (!dialogInputEl.classList.contains("hidden")) closeCustomDialog(dialogInputEl.value);
+      else closeCustomDialog(true);
+    });
+    dialogInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") closeCustomDialog(dialogInputEl.value);
+    });
+    dialogModal.addEventListener("click", (e) => {
+      if (e.target === dialogModal) closeCustomDialog(dialogInputEl.classList.contains("hidden") ? false : null);
+    });
+
+    function showCustomAlert(message, title = "Notice") {
+      return openCustomDialog({ title, message, mode: "alert", confirmText: "OK" });
+    }
+    function showCustomConfirm(message, title = "Confirm", confirmText = "Delete", danger = true) {
+      return openCustomDialog({ title, message, mode: "confirm", confirmText, cancelText: "Cancel", danger });
+    }
+    function showCustomPrompt(message, defaultValue = "", title = "Rename", placeholder = "", maxLength = 24) {
+      return openCustomDialog({ title, message, mode: "prompt", confirmText: "Save", cancelText: "Cancel", defaultValue, placeholder, maxLength });
+    }
+
+    // Custom Song Bottom Sheet Menu (⋮)
+    const songMenuModal = document.getElementById("songMenuModal");
+    const songMenuTitleEl = document.getElementById("songMenuTitle");
+    const songMenuLikeBtn = document.getElementById("songMenuLikeBtn");
+    const songMenuQueueBtn = document.getElementById("songMenuQueueBtn");
+    const songMenuDeleteBtn = document.getElementById("songMenuDeleteBtn");
+    const songMenuCancelBtn = document.getElementById("songMenuCancelBtn");
+    let activeMenuTrack = null;
+
+    function openSongMenu(t) {
+      activeMenuTrack = t;
+      const isLiked = likedUrls.has(t.url);
+      songMenuTitleEl.textContent = t.name;
+      songMenuLikeBtn.textContent = isLiked ? "♥ Unlike Song" : "♡ Like Song";
+      songMenuQueueBtn.textContent = "＋ Add to Queue";
+      songMenuDeleteBtn.classList.toggle("hidden", t.source === "device");
+      songMenuModal.classList.remove("hidden");
+    }
+    function closeSongMenu() {
+      songMenuModal.classList.add("hidden");
+      activeMenuTrack = null;
+    }
+    songMenuCancelBtn.addEventListener("click", closeSongMenu);
+    songMenuModal.addEventListener("click", (e) => { if (e.target === songMenuModal) closeSongMenu(); });
+    songMenuLikeBtn.addEventListener("click", () => {
+      const t = activeMenuTrack;
+      closeSongMenu();
+      if (t) toggleLike(t.url);
+    });
+    songMenuQueueBtn.addEventListener("click", () => {
+      const t = activeMenuTrack;
+      closeSongMenu();
+      if (t && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+        showUploadStatus(`Queued "${t.name}".`, false, 2000);
+      }
+    });
+    songMenuDeleteBtn.addEventListener("click", async () => {
+      const t = activeMenuTrack;
+      closeSongMenu();
+      if (!t || t.source === "device") return;
+      const confirmed = await showCustomConfirm(
+        `Delete "${t.name}" permanently from your library and queue?`,
+        "Delete Song",
+        "Delete",
+        true
+      );
+      if (!confirmed) return;
+      try {
+        const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+        delete trackSizeCache[t.url];
+        delete trackDurationCache[t.url];
+        likedUrls.delete(t.url);
+        saveLiked();
+        cachedTracks = cachedTracks.filter((x) => x.url !== t.url);
+        storageTracks = storageTracks.filter((x) => x.url !== t.url);
+        showUploadStatus(`Deleted "${t.name}".`, false, 2500);
+        fetchStorage();
+      } catch (err) {
+        showCustomAlert(err.message || "Delete failed.", "Error");
+      }
+    });
 
     function sendDeviceName(targetDeviceId, rawName) {
       const clean = (rawName || "").replace(/\s+/g, " ").trim().slice(0, 24);
       if (targetDeviceId === myClientId || targetDeviceId === null) {
         savedCustomDeviceName = clean;
-        myDeviceNameInput.value = clean;
         try {
           if (clean) localStorage.setItem("syncwave_device_name", clean);
           else localStorage.removeItem("syncwave_device_name");
@@ -1964,18 +2334,6 @@
         }));
       }
     }
-    saveDeviceNameBtn.addEventListener("click", () => {
-      sendDeviceName(myClientId, myDeviceNameInput.value);
-      saveDeviceNameBtn.textContent = "Saved!";
-      setTimeout(() => { saveDeviceNameBtn.textContent = "Save"; }, 1200);
-    });
-    myDeviceNameInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        sendDeviceName(myClientId, myDeviceNameInput.value);
-        saveDeviceNameBtn.textContent = "Saved!";
-        setTimeout(() => { saveDeviceNameBtn.textContent = "Save"; }, 1200);
-      }
-    });
 
     let syncedDevices = [];
     let syncReportTimer = null;
@@ -2062,25 +2420,35 @@
     }
 
     let activeVolSliderId = null;
+    let expandedDeviceId = null;
     function renderDevicesList(forceRebuild = false) {
       devicesHeaderCountEl.textContent = `${syncedDevices.length || 1} online`;
       if (!forceRebuild && activeVolSliderId !== null) {
         syncedDevices.forEach((d) => {
-          const row = deviceListEl.querySelector(`[data-device-id="${d.id}"]`);
-          if (!row) return;
-          const pct = row.querySelector(".device-vol-pct");
-          const muteBtn = row.querySelector(".device-mute-btn");
-          const slider = row.querySelector(".device-vol-slider");
-          const labelEl = row.querySelector(".device-label");
+          const card = deviceListEl.querySelector(`[data-device-id="${d.id}"]`);
+          if (!card) return;
+          const pct = card.querySelector(".device-vol-pct");
+          const muteBtn = card.querySelector(".device-mute-btn");
+          const slider = card.querySelector(".device-vol-slider");
+          const labelEl = card.querySelector(".device-label");
+          const metaEl = card.querySelector(".device-meta-summary");
           const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
           const muted = Boolean(d.muted);
+          const lat = typeof d.latency_offset_ms === "number" ? d.latency_offset_ms : 0;
+          const signedLat = `${lat > 0 ? "+" : ""}${lat}ms`;
           if (labelEl) { labelEl.textContent = d.label; labelEl.title = d.label; }
+          if (metaEl) metaEl.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}`;
           if (pct) pct.textContent = muted ? "Mute" : `${vol}%`;
           if (muteBtn) muteBtn.textContent = muted ? "🔇" : "🔊";
           if (slider && activeVolSliderId !== d.id) slider.value = String(vol);
         });
         return;
       }
+
+      if (expandedDeviceId !== null && !syncedDevices.some((d) => d.id === expandedDeviceId)) {
+        expandedDeviceId = null;
+      }
+
       deviceListEl.innerHTML = "";
       if (!syncedDevices.length) {
         const li = document.createElement("li");
@@ -2089,40 +2457,90 @@
         deviceListEl.appendChild(li);
         return;
       }
+
       syncedDevices.forEach((d) => {
         const isSelf = d.id === myClientId;
+        const isExpanded = expandedDeviceId === d.id;
         const vol = typeof d.volume === "number" ? Math.max(0, Math.min(100, d.volume)) : 100;
         const muted = Boolean(d.muted);
+        const lat = typeof d.latency_offset_ms === "number" ? d.latency_offset_ms : 0;
+        const signedLat = `${lat > 0 ? "+" : ""}${lat}ms`;
+
         const li = document.createElement("li");
-        li.className = "device-row";
+        li.className = "device-card" + (isExpanded ? " expanded" : "");
         li.dataset.deviceId = String(d.id);
+
+        const head = document.createElement("button");
+        head.type = "button";
+        head.className = "device-row-head";
+        head.setAttribute("aria-expanded", isExpanded ? "true" : "false");
 
         const labelWrap = document.createElement("div");
         labelWrap.className = "device-label-wrap";
+        labelWrap.style.maxWidth = "none";
+        labelWrap.style.flex = "1";
+
         const label = document.createElement("span");
         label.className = "device-label";
         label.textContent = d.label;
         label.title = d.label;
         labelWrap.appendChild(label);
+
         if (isSelf) {
           const youBadge = document.createElement("span");
           youBadge.className = "you-badge";
           youBadge.textContent = "You";
           labelWrap.appendChild(youBadge);
         }
-        const renameBtn = document.createElement("button");
-        renameBtn.type = "button";
+
+        const renameBtn = document.createElement("span");
+        renameBtn.role = "button";
         renameBtn.className = "mini-btn rename-btn";
         renameBtn.textContent = "✎";
         renameBtn.title = `Rename ${d.label}`;
-        renameBtn.addEventListener("click", () => {
-          const next = prompt(`Enter name for ${d.label}:`, d.label);
+        renameBtn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const next = await showCustomPrompt(`Enter a name for ${d.label}:`, d.label, "Rename Device", "e.g. Ajay's Phone", 24);
           if (next === null) return;
           sendDeviceName(d.id, next);
         });
         labelWrap.appendChild(renameBtn);
-        li.appendChild(labelWrap);
+        head.appendChild(labelWrap);
 
+        const meta = document.createElement("div");
+        meta.className = "device-row-meta";
+        const metaSummary = document.createElement("span");
+        metaSummary.className = "device-meta-summary";
+        metaSummary.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}`;
+        meta.appendChild(metaSummary);
+        const chev = document.createElement("span");
+        chev.className = "device-chevron";
+        chev.textContent = "▾";
+        meta.appendChild(chev);
+        head.appendChild(meta);
+
+        head.addEventListener("click", () => {
+          expandedDeviceId = expandedDeviceId === d.id ? null : d.id;
+          deviceListEl.querySelectorAll(".device-card").forEach((card) => {
+            const open = Number(card.dataset.deviceId) === expandedDeviceId;
+            card.classList.toggle("expanded", open);
+            const btn = card.querySelector(".device-row-head");
+            if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+          });
+        });
+        li.appendChild(head);
+
+        // Animated Accordion Drawer
+        const wrap = document.createElement("div");
+        wrap.className = "device-drawer-wrap";
+        const inner = document.createElement("div");
+        inner.className = "device-drawer-inner";
+        const body = document.createElement("div");
+        body.className = "device-drawer-body";
+
+        // Volume row
+        const volRow = document.createElement("div");
+        volRow.className = "device-drawer-vol";
         const slider = document.createElement("input");
         slider.type = "range";
         slider.min = "0";
@@ -2151,8 +2569,6 @@
             ws.send(JSON.stringify({ type: "set_device_volume", target_device_id: d.id, volume: nextVol, muted }));
           }
         });
-        li.appendChild(slider);
-        li.appendChild(pct);
 
         const muteBtn = document.createElement("button");
         muteBtn.type = "button";
@@ -2171,7 +2587,71 @@
             }));
           }
         });
-        li.appendChild(muteBtn);
+        volRow.appendChild(slider);
+        volRow.appendChild(pct);
+        volRow.appendChild(muteBtn);
+        body.appendChild(volRow);
+
+        // Live Sync Tuning row (-10, -5, 0ms, +5, +10)
+        const tuneLabel = document.createElement("div");
+        tuneLabel.className = "device-drawer-label";
+        tuneLabel.textContent = `Live Sync Tuning (${signedLat})`;
+        body.appendChild(tuneLabel);
+
+        const nudgeRow = document.createElement("div");
+        nudgeRow.className = "device-nudge-row";
+        [
+          { label: "−10ms", delta: -10, reset: false },
+          { label: "−5ms", delta: -5, reset: false },
+          { label: "0ms", delta: 0, reset: true },
+          { label: "+5ms", delta: 5, reset: false },
+          { label: "+10ms", delta: 10, reset: false },
+        ].forEach((opt) => {
+          const nb = document.createElement("button");
+          nb.type = "button";
+          nb.className = "mini-btn";
+          nb.textContent = opt.label;
+          nb.addEventListener("click", () => sendDeviceNudge(d.id, opt.delta, opt.reset));
+          nudgeRow.appendChild(nb);
+        });
+        body.appendChild(nudgeRow);
+
+        // Stop / Resume toggle inside drawer
+        const stopToggle = document.createElement("button");
+        stopToggle.type = "button";
+        stopToggle.className = "mini-btn";
+        stopToggle.textContent = isSelf
+          ? (localStopped ? "Resume This Device" : "Stop This Device")
+          : (muted ? "Resume Audio" : "Silence Device");
+        stopToggle.addEventListener("click", async () => {
+          if (isSelf) {
+            if (!audioUnlocked) await unlockAudio();
+            localStopped = !localStopped;
+            updateLocalStopButton();
+            if (localStopped) {
+              clearAutoReadyCountdown();
+              stopCurrentSource();
+              setSyncStatus("Stopped on this device");
+              syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+            } else if (roomState) {
+              applyRoomState(roomState);
+            }
+            updateMiniPlayerControls();
+            renderDevicesList(true);
+          } else if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "set_device_volume",
+              target_device_id: d.id,
+              volume: vol,
+              muted: !muted,
+            }));
+          }
+        });
+        body.appendChild(stopToggle);
+
+        inner.appendChild(body);
+        wrap.appendChild(inner);
+        li.appendChild(wrap);
         deviceListEl.appendChild(li);
       });
     }
@@ -2651,8 +3131,7 @@
           const self = syncedDevices.find((d) => d.id === myClientId);
           if (self) {
             myClientLabel = self.label;
-            if (document.activeElement !== myDeviceNameInput && self.label && self.label !== `Device #${myClientId}`) {
-              myDeviceNameInput.value = self.label;
+            if (self.label && self.label !== `Device #${myClientId}`) {
               savedCustomDeviceName = self.label;
               try { localStorage.setItem("syncwave_device_name", self.label); } catch (e) {}
             }
@@ -3250,67 +3729,34 @@
       const actions = document.createElement("div");
       actions.className = "track-actions";
 
-      if (opts.showLike !== false) {
-        const heartBtn = document.createElement("button");
-        heartBtn.type = "button";
-        heartBtn.className = "heart-btn" + (isLiked ? " liked" : "");
-        heartBtn.textContent = isLiked ? "♥" : "♡";
-        heartBtn.title = isLiked ? "Unlike song" : "Like song";
-        heartBtn.onclick = (e) => { e.stopPropagation(); toggleLike(t.url); };
-        actions.appendChild(heartBtn);
-      }
-
-      if (isQueued) {
-        const tick = document.createElement("span");
-        tick.className = "queued-tick";
-        tick.textContent = "✓";
-        tick.title = "In queue (tap + to add again)";
-        actions.appendChild(tick);
-      }
-
       const addBtn = document.createElement("button");
       addBtn.type = "button";
-      addBtn.className = "mini-btn";
-      addBtn.textContent = "+";
-      addBtn.title = isQueued ? "Add another copy to queue" : "Add to Up Next queue";
-      addBtn.setAttribute("aria-label", `Add ${t.name} to queue`);
+      addBtn.className = "queue-circle-btn" + (isQueued ? " is-queued" : "");
+      addBtn.textContent = isQueued ? "✓" : "+";
+      addBtn.title = isQueued ? "In queue (tap to add again)" : "Add to Up Next queue";
+      addBtn.setAttribute("aria-label", isQueued ? `Queued ${t.name}` : `Add ${t.name} to queue`);
       addBtn.onclick = (e) => {
         e.stopPropagation();
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+          addBtn.classList.add("is-queued");
+          addBtn.textContent = "✓";
           showUploadStatus(`Queued "${t.name}".`, false, 2000);
         }
       };
       actions.appendChild(addBtn);
 
-      if (opts.showDelete && t.source !== "device") {
-        const deleteBtn = document.createElement("button");
-        deleteBtn.type = "button";
-        deleteBtn.className = "mini-btn danger";
-        deleteBtn.textContent = "🗑";
-        deleteBtn.title = "Delete permanently";
-        deleteBtn.setAttribute("aria-label", `Delete ${t.name}`);
-        deleteBtn.onclick = async (e) => {
-          e.stopPropagation();
-          if (!confirm(`Delete "${t.name}" permanently from your library and queue?`)) return;
-          try {
-            const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
-            delete trackSizeCache[t.url];
-            delete trackDurationCache[t.url];
-            likedUrls.delete(t.url);
-            saveLiked();
-            cachedTracks = cachedTracks.filter((x) => x.url !== t.url);
-            storageTracks = storageTracks.filter((x) => x.url !== t.url);
-            showUploadStatus(`Deleted "${t.name}".`, false, 2500);
-            fetchStorage();
-          } catch (err) {
-            alert(err.message || "Delete failed.");
-          }
-        };
-        actions.appendChild(deleteBtn);
-      }
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "more-dots-btn";
+      moreBtn.textContent = "⋮";
+      moreBtn.title = "Song options";
+      moreBtn.setAttribute("aria-label", `More options for ${t.name}`);
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        openSongMenu(t);
+      };
+      actions.appendChild(moreBtn);
       li.appendChild(actions);
 
       li.onclick = async () => {
