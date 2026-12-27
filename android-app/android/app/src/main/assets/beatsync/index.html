@@ -1322,26 +1322,15 @@
         </div>
 
         <details id="syncDrawer" class="sync-drawer">
-          <summary>Sync Tuning</summary>
+          <summary>Live Sync Nudge (<span id="latencyValue">0ms</span>)</summary>
           <div class="drawer-body">
-            <div class="latency-wrap">
-              <label for="latencySlider">Latency Offset</label>
-              <input id="latencySlider" type="range" min="-100" max="100" step="1" value="0" />
-              <span id="latencyValue">0ms</span>
-            </div>
-            <div class="latency-scale">
-              <span>◄ −100ms Earlier</span>
-              <span>0ms</span>
-              <span>Later +100ms ►</span>
-            </div>
             <div class="nudge-row">
               <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
               <button type="button" class="mini-btn nudge-btn" data-delta="-5">−5ms</button>
-              <button type="button" class="mini-btn" id="latencyResetBtn">Reset</button>
+              <button type="button" class="mini-btn" id="latencyResetBtn">Reset (0ms)</button>
               <button type="button" class="mini-btn nudge-btn" data-delta="5">+5ms</button>
               <button type="button" class="mini-btn nudge-btn" data-delta="10">+10ms</button>
             </div>
-            <div id="latencyGuideText" class="tuning-meta">Neutral — using network clock sync.</div>
             <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
           </div>
         </details>
@@ -1603,10 +1592,8 @@
     const localStopBtn = document.getElementById("localStopBtn");
     const nextBtn = document.getElementById("nextBtn");
     const syncNowBtn = document.getElementById("syncNowBtn");
-    const latencySlider = document.getElementById("latencySlider");
     const latencyValueEl = document.getElementById("latencyValue");
     const latencyResetBtn = document.getElementById("latencyResetBtn");
-    const latencyGuideTextEl = document.getElementById("latencyGuideText");
     const nudgeButtons = document.querySelectorAll(".nudge-btn");
     const queueListEl = document.getElementById("queueList");
     const queueCountEl = document.getElementById("queueCount");
@@ -2016,16 +2003,12 @@
 
     try {
       const savedLatency = parseInt(localStorage.getItem("syncwave_latency_ms") || "0", 10);
-      if (isFinite(savedLatency)) latencyOffsetMs = Math.max(-100, Math.min(100, savedLatency));
+      if (isFinite(savedLatency)) latencyOffsetMs = Math.max(-500, Math.min(500, savedLatency));
     } catch (e) {}
 
     function updateLatencyUI() {
       const signed = `${latencyOffsetMs > 0 ? "+" : ""}${latencyOffsetMs}ms`;
-      latencySlider.value = String(latencyOffsetMs);
-      latencyValueEl.textContent = signed;
-      if (latencyOffsetMs === 0) latencyGuideTextEl.textContent = "Neutral — using network clock sync.";
-      else if (latencyOffsetMs < 0) latencyGuideTextEl.textContent = `Playing ${Math.abs(latencyOffsetMs)}ms earlier (if behind/Bluetooth).`;
-      else latencyGuideTextEl.textContent = `Playing ${latencyOffsetMs}ms later (if ahead/early).`;
+      if (latencyValueEl) latencyValueEl.textContent = signed;
     }
     function sendSyncReport() {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -2651,6 +2634,13 @@
         if (msg.type === "heartbeat_ack") {
           return;
         }
+        if (msg.type === "device_nudge") {
+          if (msg.target_device_id === myClientId) {
+            const nextVal = typeof msg.latency_offset_ms === "number" ? msg.latency_offset_ms : latencyOffsetMs;
+            applyLiveLocalNudgeToValue(nextVal);
+          }
+          return;
+        }
         if (msg.type === "welcome") {
           myClientId = msg.client_id;
           myClientLabel = msg.client_label || `Device #${msg.client_id}`;
@@ -2987,19 +2977,76 @@
       }
     });
 
-    function applyLatencyOffset(value, reschedule = false) {
-      latencyOffsetMs = Math.max(-100, Math.min(100, Math.round(value)));
+    function applyLiveLocalNudgeToValue(nextOffsetMs) {
+      const clamped = Math.max(-500, Math.min(500, Math.round(nextOffsetMs)));
+      const prev = latencyOffsetMs;
+      latencyOffsetMs = clamped;
       updateLatencyUI();
       try { localStorage.setItem("syncwave_latency_ms", String(latencyOffsetMs)); } catch (e) {}
+      // Seamless live micro-nudge on ONLY this device (never pauses or restarts other devices!)
+      if (
+        !localStopped && !soloMode && roomState && roomState.is_playing &&
+        activeBuffer && audioUnlocked && audioCtx && isSourcePlaying && scheduledStartCtxTime !== null
+      ) {
+        const nowCtx = audioCtx.currentTime;
+        const rawDeltaSec = (clamped - prev) / 1000.0;
+        if (nowCtx >= scheduledStartCtxTime) {
+          const liveOffset = Math.max(0, scheduledStartOffsetSec + (nowCtx - scheduledStartCtxTime) - rawDeltaSec);
+          if (liveOffset < activeBuffer.duration) {
+            stopCurrentSource();
+            const src = audioCtx.createBufferSource();
+            src.buffer = activeBuffer;
+            applyLocalGain();
+            src.connect(gainNode || audioCtx.destination);
+            src.start(nowCtx, liveOffset);
+            sourceNode = src;
+            scheduledStartCtxTime = nowCtx;
+            scheduledStartOffsetSec = liveOffset;
+            isSourcePlaying = true;
+            src.onended = () => {
+              if (sourceNode === src) {
+                const finishedUrl = activeBufferUrl;
+                sourceNode = null;
+                scheduledStartCtxTime = null;
+                isSourcePlaying = false;
+                setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
+                syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+                if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
+                  ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
+                }
+              }
+            };
+          }
+        } else {
+          // Still inside future 2.5s countdown -> shift scheduled start time directly
+          applyRoomState(roomState);
+        }
+      }
       scheduleSyncReport();
-      if (reschedule && roomState && roomState.is_playing && activeBuffer && audioUnlocked) applyRoomState(roomState);
     }
-    latencySlider.addEventListener("input", () => applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, false));
-    latencySlider.addEventListener("change", () => applyLatencyOffset(parseInt(latencySlider.value, 10) || 0, true));
+
+    function sendDeviceNudge(targetDeviceId, deltaMs, resetNudge = false) {
+      if (targetDeviceId === myClientId) {
+        const nextVal = resetNudge ? 0 : (latencyOffsetMs + deltaMs);
+        applyLiveLocalNudgeToValue(nextVal);
+      }
+      if (ws && ws.readyState === WebSocket.OPEN && targetDeviceId !== null && targetDeviceId !== undefined) {
+        ws.send(JSON.stringify({
+          type: "nudge_device",
+          target_device_id: targetDeviceId,
+          delta_ms: deltaMs,
+          reset_nudge: Boolean(resetNudge),
+        }));
+      }
+    }
+
     nudgeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => applyLatencyOffset(latencyOffsetMs + (parseInt(btn.getAttribute("data-delta"), 10) || 0), true));
+      btn.addEventListener("click", () => {
+        const delta = parseInt(btn.getAttribute("data-delta"), 10) || 0;
+        sendDeviceNudge(myClientId, delta, false);
+      });
     });
-    latencyResetBtn.addEventListener("click", () => applyLatencyOffset(0, true));
+    latencyResetBtn.addEventListener("click", () => sendDeviceNudge(myClientId, 0, true));
 
     seekBar.addEventListener("input", () => {
       isSeeking = true;

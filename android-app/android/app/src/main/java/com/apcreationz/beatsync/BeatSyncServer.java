@@ -1436,11 +1436,51 @@ public class BeatSyncServer extends NanoWSD {
                             }
                             if (msg.has("latency_offset_ms") && !msg.isNull("latency_offset_ms")) {
                                 int lat = (int) Math.round(msg.optDouble("latency_offset_ms", 0));
-                                c.latencyOffsetMs = Math.max(-100, Math.min(100, lat));
+                                c.latencyOffsetMs = Math.max(-500, Math.min(500, lat));
                             }
                         }
                     }
                     broadcastText(buildSyncSummaryPayload());
+                } else if ("nudge_device".equals(type)) {
+                    boolean resetNudge = msg.optBoolean("reset_nudge", false);
+                    int rawDelta = (int) Math.round(msg.optDouble("delta_ms", 0));
+                    ClientInfo target = null;
+                    int nextLat = 0;
+                    int appliedDelta = 0;
+                    synchronized (stateLock) {
+                        if (!msg.has("target_device_id") || msg.isNull("target_device_id")) {
+                            target = clients.get(this);
+                        } else {
+                            int targetId = msg.optInt("target_device_id", -1);
+                            for (ClientInfo c : clients.values()) {
+                                if (c.id == targetId) {
+                                    target = c;
+                                    break;
+                                }
+                            }
+                        }
+                        if (target != null) {
+                            int currentLat = target.latencyOffsetMs;
+                            if (resetNudge) {
+                                nextLat = 0;
+                                appliedDelta = -currentLat;
+                            } else {
+                                nextLat = Math.max(-500, Math.min(500, currentLat + rawDelta));
+                                appliedDelta = nextLat - currentLat;
+                            }
+                            target.latencyOffsetMs = nextLat;
+                        }
+                    }
+                    if (target != null) {
+                        JSONObject nudgeEvt = new JSONObject();
+                        nudgeEvt.put("type", "device_nudge");
+                        nudgeEvt.put("target_device_id", target.id);
+                        nudgeEvt.put("delta_ms", appliedDelta);
+                        nudgeEvt.put("latency_offset_ms", nextLat);
+                        nudgeEvt.put("reset_nudge", resetNudge);
+                        broadcastText(nudgeEvt.toString());
+                        broadcastText(buildSyncSummaryPayload());
+                    }
                 } else if ("set_device_name".equals(type)) {
                     String rawName = msg.optString("name", "");
                     String cleanName = rawName.replaceAll("\\s+", " ").trim();

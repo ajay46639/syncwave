@@ -799,7 +799,42 @@ async def websocket_endpoint(ws: WebSocket):
                     if isinstance(offset, (int, float)) and abs(offset) < 86400000:
                         client["clock_offset_ms"] = round(float(offset), 2)
                     if isinstance(latency, (int, float)):
-                        client["latency_offset_ms"] = max(-100, min(100, int(round(latency))))
+                        client["latency_offset_ms"] = max(-500, min(500, int(round(latency))))
+                    await broadcast(state.to_sync_summary_payload())
+
+            elif msg_type == "nudge_device":
+                target_id = msg.get("target_device_id")
+                reset_nudge = bool(msg.get("reset_nudge", False))
+                raw_delta = msg.get("delta_ms", 0)
+                if target_id is None:
+                    target_client = state.clients.get(ws)
+                else:
+                    try:
+                        tid = int(target_id)
+                    except (TypeError, ValueError):
+                        tid = None
+                    target_client = next((c for c in state.clients.values() if c["id"] == tid), None) if tid is not None else None
+                if target_client is not None:
+                    current_lat = int(target_client.get("latency_offset_ms", 0))
+                    if reset_nudge:
+                        next_lat = 0
+                        delta_ms = -current_lat
+                    else:
+                        try:
+                            delta_ms = int(round(float(raw_delta)))
+                        except (TypeError, ValueError):
+                            delta_ms = 0
+                        next_lat = max(-500, min(500, current_lat + delta_ms))
+                    target_client["latency_offset_ms"] = next_lat
+                    await broadcast(
+                        {
+                            "type": "device_nudge",
+                            "target_device_id": target_client["id"],
+                            "delta_ms": delta_ms,
+                            "latency_offset_ms": next_lat,
+                            "reset_nudge": reset_nudge,
+                        }
+                    )
                     await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "set_device_volume":
