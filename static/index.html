@@ -84,8 +84,9 @@
       flex-shrink: 0;
       width: 100%;
       max-width: 600px;
-      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 0;
-      z-index: 40;
+      background: var(--bg);
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px;
+      z-index: 50;
     }
     html.native-app .app-top-bar {
       padding-top: max(env(safe-area-inset-top, 0px), 8px);
@@ -100,9 +101,10 @@
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-x: none;
       overscroll-behavior-y: contain;
-      padding: 10px 12px 24px;
+      padding: 12px 12px 140px;
       display: flex;
       flex-direction: column;
+      justify-content: flex-start;
       gap: 12px;
     }
     header {
@@ -187,6 +189,8 @@
     .tab-panel {
       display: none;
       flex-direction: column;
+      justify-content: flex-start;
+      flex-shrink: 0;
       gap: 12px;
     }
     .tab-panel.active {
@@ -721,10 +725,21 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       font-size: 0.82rem;
       font-weight: 600;
       color: var(--muted);
       user-select: none;
+    }
+    .sync-drawer summary .summary-label {
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sync-drawer summary .summary-label strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
     }
     .sync-drawer summary::-webkit-details-marker { display: none; }
     .sync-drawer summary::after {
@@ -1070,6 +1085,9 @@
       list-style: none;
     }
     .app-banner {
+      position: relative;
+      z-index: 1;
+      flex-shrink: 0;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -1125,7 +1143,7 @@
     @media (max-width: 480px) {
       .app-top-bar { padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 0; }
       html.native-app .app-top-bar { padding-top: max(env(safe-area-inset-top, 0px), 6px); }
-      .app-scroll { padding: 8px 10px 22px; gap: 10px; }
+      .app-scroll { padding: 12px 10px 140px; gap: 10px; }
       header { padding: 8px 10px; gap: 6px; }
       .brand { gap: 5px; }
       .brand-logo { width: 24px; height: 24px; }
@@ -1638,7 +1656,7 @@
         </div>
 
         <details id="syncDrawer" class="sync-drawer">
-          <summary>Live Sync Nudge (<span id="latencyValue">0ms</span>)</summary>
+          <summary><span class="summary-label">Live Sync Nudge: <strong id="latencyValue">0ms</strong></span></summary>
           <div class="drawer-body">
             <div class="nudge-row">
               <button type="button" class="mini-btn nudge-btn" data-delta="-10">−10ms</button>
@@ -3391,7 +3409,8 @@
 
       const srvNow = estimatedServerNowMs();
       const rawDelaySec = (state.anchor_server_ms - srvNow) / 1000.0;
-      const delaySeconds = rawDelaySec + latencyOffsetMs / 1000.0;
+      // Positive nudge (+5ms) = seek forward (later in track), so start slightly earlier relative to room clock.
+      const delaySeconds = rawDelaySec - latencyOffsetMs / 1000.0;
 
       let startCtxTime;
       let offsetSeconds;
@@ -3568,9 +3587,11 @@
         activeBuffer && audioUnlocked && audioCtx && isSourcePlaying && scheduledStartCtxTime !== null
       ) {
         const nowCtx = audioCtx.currentTime;
-        const rawDeltaSec = (clamped - prev) / 1000.0;
+        const deltaSec = (clamped - prev) / 1000.0;
         if (nowCtx >= scheduledStartCtxTime) {
-          const liveOffset = Math.max(0, scheduledStartOffsetSec + (nowCtx - scheduledStartCtxTime) - rawDeltaSec);
+          // +5ms/+10ms jumps forward (later in track); -5ms/-10ms jumps backward (earlier in track), clamped at 0.
+          const currentTrackPosSec = scheduledStartOffsetSec + (nowCtx - scheduledStartCtxTime);
+          const liveOffset = Math.max(0, currentTrackPosSec + deltaSec);
           if (liveOffset < activeBuffer.duration) {
             stopCurrentSource();
             const src = audioCtx.createBufferSource();
