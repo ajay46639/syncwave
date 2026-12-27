@@ -940,6 +940,38 @@
       gap: 6px;
       flex-shrink: 0;
     }
+    button.mini-ctrl-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    button.mini-ctrl-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+    button.mini-ctrl-btn.secondary-icon {
+      width: 34px;
+      height: 34px;
+      background: var(--panel-soft);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+    }
+    button.mini-ctrl-btn.secondary-icon:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.mini-ctrl-btn svg {
+      width: 17px;
+      height: 17px;
+      display: block;
+    }
     .bottom-nav {
       flex-shrink: 0;
       width: 100%;
@@ -1625,6 +1657,7 @@
             <button id="bsInviteBtn" type="button" class="invite-btn">Host Room</button>
             <button id="bsStopHostBtn" type="button" class="secondary hidden">Stop Hosting</button>
             <button id="bsJoinRoomBtn" type="button" class="secondary hidden">Scan Host QR</button>
+            <button id="bsEnterUrlBtn" type="button" class="secondary hidden">Enter URL</button>
             <label class="upload-label" for="fileInput">+ Upload Audio</label>
           </div>
           <div id="bsUploadStatus" class="upload-status"></div>
@@ -1721,8 +1754,12 @@
           <div id="miniTrackStatus" class="mini-status">Ready</div>
         </div>
         <div class="mini-controls">
-          <button id="miniPlayPauseBtn" type="button" class="mini-btn" aria-label="Play or pause">Play</button>
-          <button id="miniNextBtn" type="button" class="mini-btn" disabled aria-label="Next track">⏭</button>
+          <button id="miniPlayPauseBtn" type="button" class="mini-ctrl-btn" aria-label="Play">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+          </button>
+          <button id="miniNextBtn" type="button" class="mini-ctrl-btn secondary-icon" disabled aria-label="Next track">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,5 15,12 5,19" /><rect x="17" y="5" width="2.8" height="14" rx="1" /></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -1763,6 +1800,7 @@
     const bsUploadStatusEl = document.getElementById("bsUploadStatus");
     const bsRoomStatusTagEl = document.getElementById("bsRoomStatusTag");
     const bsJoinRoomBtn = document.getElementById("bsJoinRoomBtn");
+    const bsEnterUrlBtn = document.getElementById("bsEnterUrlBtn");
     const bsStopHostBtn = document.getElementById("bsStopHostBtn");
 
     appDownloadLinkEl.href = APP_DOWNLOAD_URL;
@@ -1770,6 +1808,7 @@
     if (IS_NATIVE_APP) {
       appDownloadBannerEl.classList.add("hidden");
       bsJoinRoomBtn.classList.remove("hidden");
+      bsEnterUrlBtn.classList.remove("hidden");
     } else {
       let bannerDismissed = false;
       try { bannerDismissed = sessionStorage.getItem("syncwave_hide_apk_banner") === "1"; } catch (e) {}
@@ -2048,46 +2087,75 @@
     });
 
     // Invite QR modal & manual BeatSync room hosting/joining
+    // Uses direct HTTP endpoints (/api/host/start, /api/host/stop, /api/host/status) so it works
+    // reliably even when loaded on http://127.0.0.1:8000 where Capacitor JS bridge isn't injected!
     let currentInviteUrl = "";
+    function applyHostingUI(hosting) {
+      bsRoomStatusTagEl.textContent = hosting ? "Hosting Room" : "Solo Mode";
+      bsInviteBtn.textContent = hosting ? "Invite / QR" : "Host Room";
+      bsStopHostBtn.classList.toggle("hidden", !hosting);
+    }
+
     async function syncHostButtonState() {
       if (!IS_NATIVE_APP) return;
+      try {
+        const res = await fetch("/api/host/status");
+        if (res.ok) {
+          const st = await res.json();
+          applyHostingUI(Boolean(st && st.hosting));
+          return;
+        }
+      } catch (e) {}
       try {
         const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
         if (hostPlugin && hostPlugin.getStatus) {
           const st = await hostPlugin.getStatus();
-          const hosting = Boolean(st && st.hosting);
-          bsRoomStatusTagEl.textContent = hosting ? "Hosting Room" : "Solo Mode";
-          bsInviteBtn.textContent = hosting ? "Invite / QR" : "Host Room";
-          bsStopHostBtn.classList.toggle("hidden", !hosting);
+          applyHostingUI(Boolean(st && st.hosting));
         }
       } catch (e) {}
     }
     syncHostButtonState();
 
     bsStopHostBtn.addEventListener("click", async () => {
+      let stopped = false;
       try {
-        const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
-        if (hostPlugin && hostPlugin.stopHosting) {
-          await hostPlugin.stopHosting();
-          bsRoomStatusTagEl.textContent = "Solo Mode";
-          bsInviteBtn.textContent = "Host Room";
-          bsStopHostBtn.classList.add("hidden");
-          showUploadStatus("Hosting stopped. Listening in Solo Mode.", false, 2600);
-        }
+        const res = await fetch("/api/host/stop", { method: "POST" });
+        if (res.ok) stopped = true;
       } catch (e) {}
+      if (!stopped) {
+        try {
+          const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+          if (hostPlugin && hostPlugin.stopHosting) {
+            await hostPlugin.stopHosting();
+            stopped = true;
+          }
+        } catch (e) {}
+      }
+      if (stopped) {
+        applyHostingUI(false);
+        showUploadStatus("Hosting stopped. Listening in Solo Mode.", false, 2600);
+      }
     });
 
     async function openInviteModal() {
       if (IS_NATIVE_APP) {
+        let started = false;
         try {
-          const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
-          if (hostPlugin && hostPlugin.startServer) {
-            await hostPlugin.startServer({ silent: false });
-            bsRoomStatusTagEl.textContent = "Hosting Room";
-            bsInviteBtn.textContent = "Invite / QR";
-            bsStopHostBtn.classList.remove("hidden");
+          const res = await fetch("/api/host/start", { method: "POST" });
+          if (res.ok) {
+            started = true;
+            applyHostingUI(true);
           }
         } catch (e) {}
+        if (!started) {
+          try {
+            const hostPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
+            if (hostPlugin && hostPlugin.startServer) {
+              await hostPlugin.startServer({ silent: false });
+              applyHostingUI(true);
+            }
+          } catch (e) {}
+        }
       }
       inviteModal.classList.remove("hidden");
       inviteQrImg.src = `/api/qr?t=${Date.now()}`;
@@ -2113,7 +2181,38 @@
       try { localStorage.setItem("beatsync_last_host_url", url); } catch (e) {}
     }
 
+    window.__onNativeQrError = (msg) => {
+      showCustomAlert(
+        `${msg || "Unable to open camera scanner."}\n\nYou can also tap "Enter URL" to join manually.`,
+        "QR Scanner"
+      );
+    };
+
+    async function promptJoinHostUrl() {
+      const manualUrl = await showCustomPrompt(
+        "Enter the host room URL shown on the host's screen:",
+        "http://",
+        "Join Host Room",
+        "http://192.168.1.45:8000",
+        120
+      );
+      if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
+        const cleanUrl = manualUrl.trim().replace(/\/+$/, "");
+        await saveLastHostUrl(cleanUrl);
+        if (window.SyncWaveNative && window.SyncWaveNative.saveLastHostUrl) {
+          try { window.SyncWaveNative.saveLastHostUrl(cleanUrl); } catch (e) {}
+        }
+        window.location.href = cleanUrl;
+      }
+    }
+
+    bsEnterUrlBtn.addEventListener("click", promptJoinHostUrl);
+
     bsJoinRoomBtn.addEventListener("click", async () => {
+      if (window.SyncWaveNative && typeof window.SyncWaveNative.scanQr === "function") {
+        window.SyncWaveNative.scanQr();
+        return;
+      }
       try {
         const scanner = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
         if (scanner) {
@@ -2129,35 +2228,14 @@
             const cleanUrl = value.trim().replace(/\/+$/, "");
             await saveLastHostUrl(cleanUrl);
             window.location.href = cleanUrl;
-            return;
           }
-        }
-        const manualUrl = await showCustomPrompt(
-          "Enter the host room URL shown on the host's screen:",
-          "http://",
-          "Join Host Room",
-          "http://192.168.1.45:8000",
-          120
-        );
-        if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
-          const cleanUrl = manualUrl.trim().replace(/\/+$/, "");
-          await saveLastHostUrl(cleanUrl);
-          window.location.href = cleanUrl;
+          return;
         }
       } catch (e) {
-        const manualUrl = await showCustomPrompt(
-          "Enter the host room URL shown on the host's screen:",
-          "http://",
-          "Join Host Room",
-          "http://192.168.1.45:8000",
-          120
-        );
-        if (manualUrl && (manualUrl.trim().startsWith("http://") || manualUrl.trim().startsWith("https://"))) {
-          const cleanUrl = manualUrl.trim().replace(/\/+$/, "");
-          await saveLastHostUrl(cleanUrl);
-          window.location.href = cleanUrl;
-        }
+        showCustomAlert("Camera scan cancelled or failed. You can tap 'Enter URL' instead.", "QR Scanner");
+        return;
       }
+      promptJoinHostUrl();
     });
     function closeInviteModal() { inviteModal.classList.add("hidden"); }
     inviteBtn.addEventListener("click", openInviteModal);
@@ -2786,6 +2864,21 @@
       try { soloAudio.pause(); } catch (e) {}
     }
 
+    const ICON_PLAY_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>';
+    const ICON_PAUSE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1.2" /><rect x="13.5" y="4" width="4.5" height="16" rx="1.2" /></svg>';
+
+    function setMiniPlayButtonIcon(isPlayingNow) {
+      miniPlayPauseBtn.innerHTML = isPlayingNow ? ICON_PAUSE_SVG : ICON_PLAY_SVG;
+      miniPlayPauseBtn.setAttribute("aria-label", isPlayingNow ? "Pause" : "Play");
+    }
+
+    function playSoloNextTrack() {
+      if (!cachedTracks.length) return;
+      const idx = cachedTracks.findIndex((x) => x.url === soloUrl);
+      const nextIdx = idx >= 0 ? (idx + 1) % cachedTracks.length : 0;
+      playSoloTrack(cachedTracks[nextIdx]);
+    }
+
     function playSoloTrack(t) {
       if (!t || !t.url) return;
       clearAutoReadyCountdown();
@@ -2797,16 +2890,29 @@
       soloAudio.volume = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
       miniTrackTitleEl.textContent = t.name;
       miniTrackStatusEl.textContent = "Solo · Playing";
-      miniPlayPauseBtn.textContent = "Pause";
+      setMiniPlayButtonIcon(true);
+      updateMiniPlayerControls();
       soloAudio.play().then(() => {
         syncNativePlaybackNotification(t.name, true);
+        updateMiniPlayerControls();
         renderAllTrackViews();
       }).catch(() => {
         miniTrackStatusEl.textContent = "Solo · Tap Play";
-        miniPlayPauseBtn.textContent = "Play";
+        setMiniPlayButtonIcon(false);
+        updateMiniPlayerControls();
       });
     }
 
+    soloAudio.addEventListener("play", () => {
+      if (!soloMode) return;
+      miniTrackStatusEl.textContent = "Solo · Playing";
+      updateMiniPlayerControls();
+    });
+    soloAudio.addEventListener("pause", () => {
+      if (!soloMode) return;
+      miniTrackStatusEl.textContent = "Solo · Paused";
+      updateMiniPlayerControls();
+    });
     soloAudio.addEventListener("timeupdate", () => {
       if (!soloMode) return;
       const dur = soloAudio.duration;
@@ -2816,17 +2922,18 @@
         cacheDuration(soloUrl, dur);
       }
       miniTrackStatusEl.textContent = soloAudio.paused ? "Solo · Paused" : "Solo · Playing";
-      miniPlayPauseBtn.textContent = soloAudio.paused ? "Play" : "Pause";
+      setMiniPlayButtonIcon(!soloAudio.paused);
     });
 
     soloAudio.addEventListener("ended", () => {
       if (!soloMode) return;
       miniTrackStatusEl.textContent = "Solo · Ended";
-      miniPlayPauseBtn.textContent = "Play";
+      setMiniPlayButtonIcon(false);
       syncNativePlaybackNotification(soloName || "SyncWave", false);
-      const idx = cachedTracks.findIndex((x) => x.url === soloUrl);
-      if (idx >= 0 && idx + 1 < cachedTracks.length) {
-        playSoloTrack(cachedTracks[idx + 1]);
+      if (cachedTracks.length > 1) {
+        playSoloNextTrack();
+      } else {
+        updateMiniPlayerControls();
       }
     });
 
@@ -2981,19 +3088,26 @@
     }
 
     function updateMiniPlayerControls() {
+      if (soloMode) {
+        const isPlayingSolo = !soloAudio.paused && !soloAudio.ended;
+        miniPlayPauseBtn.disabled = !soloUrl;
+        setMiniPlayButtonIcon(isPlayingSolo);
+        miniNextBtn.disabled = cachedTracks.length <= 1;
+        return;
+      }
       const hasTrack = Boolean(roomState && roomState.track_url);
       const isPlaying = Boolean(roomState && roomState.is_playing && !localStopped);
       miniNextBtn.disabled = cachedQueue.length === 0;
       if (!hasTrack) {
         miniPlayPauseBtn.disabled = true;
-        miniPlayPauseBtn.textContent = "Play";
+        setMiniPlayButtonIcon(false);
       } else if (isPlaying) {
         miniPlayPauseBtn.disabled = false;
-        miniPlayPauseBtn.textContent = "Pause";
+        setMiniPlayButtonIcon(true);
       } else {
         const allReady = lastTotalCount > 0 && lastReadyCount >= lastTotalCount;
         miniPlayPauseBtn.disabled = !allReady && !(roomState && roomState.is_playing && localStopped);
-        miniPlayPauseBtn.textContent = "Play";
+        setMiniPlayButtonIcon(false);
       }
     }
 
@@ -3523,18 +3637,25 @@
     playBtn.addEventListener("click", handlePlayClick);
     pauseBtn.addEventListener("click", handlePauseClick);
     nextBtn.addEventListener("click", handleNextClick);
-    miniNextBtn.addEventListener("click", handleNextClick);
+    miniNextBtn.addEventListener("click", () => {
+      if (soloMode) {
+        playSoloNextTrack();
+        return;
+      }
+      handleNextClick();
+    });
     miniPlayPauseBtn.addEventListener("click", () => {
       if (soloMode) {
-        if (soloAudio.paused) {
-          soloAudio.play().catch(() => {});
-          miniTrackStatusEl.textContent = "Solo · Playing";
-          miniPlayPauseBtn.textContent = "Pause";
-          syncNativePlaybackNotification(soloName || "SyncWave", true);
+        if (soloAudio.paused || soloAudio.ended) {
+          soloAudio.play().then(() => {
+            miniTrackStatusEl.textContent = "Solo · Playing";
+            setMiniPlayButtonIcon(true);
+            syncNativePlaybackNotification(soloName || "SyncWave", true);
+          }).catch(() => {});
         } else {
           soloAudio.pause();
           miniTrackStatusEl.textContent = "Solo · Paused";
-          miniPlayPauseBtn.textContent = "Play";
+          setMiniPlayButtonIcon(false);
           syncNativePlaybackNotification(soloName || "SyncWave", false);
         }
         return;

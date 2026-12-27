@@ -987,6 +987,49 @@ public class BeatSyncServer extends NanoWSD {
             return serveQrCodePng(getLanUrl());
         }
 
+        if (Method.GET.equals(method) && "/api/host/status".equals(uri)) {
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("hosting", hostingEnabled);
+                obj.put("url", getLanUrl());
+                obj.put("port", getPort());
+            } catch (JSONException ignored) {
+            }
+            return newFixedLengthResponse(Response.Status.OK, "application/json", obj.toString());
+        }
+
+        if (Method.POST.equals(method) && "/api/host/start".equals(uri)) {
+            if (!isLoopbackClient(session)) {
+                return jsonError(Response.Status.FORBIDDEN, "Only the host phone can start hosting.");
+            }
+            hostingEnabled = true;
+            SyncWavePlaybackService.startOrUpdate(context, "Hosting BeatSync Room", false, true);
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("hosting", true);
+                obj.put("url", getLanUrl());
+                obj.put("port", getPort());
+            } catch (JSONException ignored) {
+            }
+            return newFixedLengthResponse(Response.Status.OK, "application/json", obj.toString());
+        }
+
+        if (Method.POST.equals(method) && "/api/host/stop".equals(uri)) {
+            if (!isLoopbackClient(session)) {
+                return jsonError(Response.Status.FORBIDDEN, "Only the host phone can stop hosting.");
+            }
+            hostingEnabled = false;
+            SyncWavePlaybackService.stop(context);
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("hosting", false);
+                obj.put("url", getLanUrl());
+                obj.put("port", getPort());
+            } catch (JSONException ignored) {
+            }
+            return newFixedLengthResponse(Response.Status.OK, "application/json", obj.toString());
+        }
+
         if (Method.POST.equals(method) && "/api/upload".equals(uri)) {
             return handleUpload(session);
         }

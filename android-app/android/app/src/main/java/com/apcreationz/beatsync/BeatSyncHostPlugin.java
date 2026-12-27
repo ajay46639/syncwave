@@ -269,9 +269,10 @@ public class BeatSyncHostPlugin extends Plugin {
     }
 
     private JSObject buildStatusObject(boolean running) {
+        boolean isHostingNow = serverInstance != null && (hostingModeActive || serverInstance.isHostingEnabled());
         JSObject ret = new JSObject();
         ret.put("running", running);
-        ret.put("hosting", hostingModeActive);
+        ret.put("hosting", isHostingNow);
         if (running && serverInstance != null) {
             int port = serverInstance.getPort();
             ret.put("ip", BeatSyncServer.getLocalIpAddress());
