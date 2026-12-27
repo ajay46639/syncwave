@@ -26,30 +26,13 @@
 
 ## Download Android App (APK)
 
-- **Latest Release:** [Download from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest)
-- **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room on This Phone** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
+- **Latest Release (`v2.6.1`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.27 MB)*
+- **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
-  1. Download the desired `.apk` from the table below (or [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest)) on your Android phone.
+  1. Download the latest APK (`syncwave-v2.6.1.apk`) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
   2. Open the file and allow **"Install unknown apps"** when Android prompts you.
-  3. Open **SyncWave** — it opens directly into the music app! Go to the **BeatSync** tab whenever you want to **Host Room / QR** or **Join Room (QR)**.
-
-### Releases & APK Versions
-
-| Version | Status | Size | Highlights | Download |
-| --- | --- | --- | --- | --- |
-| **`v2.6.1`** | **Current Stable *(Latest)*** | 108.27 MB | Fixed mini-player Pause/Play & Next in Solo Mode with crisp circular SVG icons, real native Google ML Kit camera QR scanner (`SyncWaveNative` bridge + optional `Enter URL`), and loopback HTTP `/api/host/*` endpoints so **Host Room** works reliably for guest browsers | [Download Latest (GitHub Releases)](https://github.com/ajay46639/syncwave/releases/latest) |
-| **`v2.6.0`** | Archived | 108.27 MB | In-app QR button, 5s WebSocket heartbeat, true solo local playback, manual `Host Room` / `Stop Hosting`, no unlock banner, live per-device `−10/−5/0/+5/+10ms` micro-nudge (`+5ms` = forward), Spotify-style Library rows + `⋮` bottom-sheet menu, animated device accordion drawers, custom modals/pickers, removed version badge, fixed BeatSync banner clipping | [GitHub Releases](https://github.com/ajay46639/syncwave/releases) |
-| **`v2.5.0`** | Archived | 108.23 MB | Locked fixed 3-tab app shell (zero horizontal scroll), merged Library + Storage manager, download-only Home screen, BeatSync-only upload + room controls, auto-opens straight into the music app (no startup host prompt) | [GitHub Releases](https://github.com/ajay46639/syncwave/releases) |
-| **`v2.4.0`** | Archived | 108.23 MB | Flexible `yt-dlp` format fallback (`bestaudio/best`, retry without `-f`, `.opus`/`.webm`/`.ogg`/`.m4a`/`.mp3` container lookup) | [GitHub Releases](https://github.com/ajay46639/syncwave/releases) |
-| **`v2.3.0`** | Archived | 108.23 MB | `yt-dlp` 403 fix (`player_client` args + auto-update), Android safe-area notch insets, rock-solid native APK User-Agent detection, browser `BeatSync` default tab | [GitHub Releases](https://github.com/ajay46639/syncwave/releases) |
-| **`v2.2.0`** | Archived | 108.19 MB | Initial standalone music app UI, Liked Songs, permanent storage API, Library search/sort, Android `MediaStore` music, embedded `youtubedl-android` + `ffmpeg`, background/lock-screen playback service | [GitHub Releases](https://github.com/ajay46639/syncwave/releases) |
-| **`v2.1.0`** | Archived | 33.26 MB | Embedded Android host parity, saved custom device names, WebView-pinned QR/LAN navigation, 5s auto-ready, drag-and-drop queue, per-device volume | [syncwave-v2.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v2.1.0.apk) |
-| **`v1.1.0`** | Archived | 33.26 MB | Embedded NanoHTTPD/NanoWSD Android host server & offline ZXing QR generator | [syncwave-v1.1.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.1.0.apk) |
-| **`v1.0.0`** | Archived | 29.75 MB | Initial Capacitor Android wrapper with QR scanner, saved host & circular SyncWave logo | [syncwave-v1.0.0.apk](https://github.com/ajay46639/syncwave/raw/main/releases/syncwave-v1.0.0.apk) |
-| **`debug`** | Legacy | 29.75 MB | Original unversioned debug build | [SyncWave-debug.apk](https://github.com/ajay46639/syncwave/raw/main/releases/SyncWave-debug.apk) |
-
-> **Note:** Grab the latest **`v2.6.1`** APK (and `v2.2.0`–`v2.6.0` builds) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) — APKs over 100 MB (with bundled `youtubedl-android` + `ffmpeg`) are distributed via GitHub Releases rather than committed directly to Git. Earlier lightweight APKs (`v1.0.0`, `v1.1.0`, `v2.1.0`, `debug`) are archived directly in [`releases/`](./releases/).
+  3. Open **SyncWave** — it opens directly into the music app! Go to the **BeatSync** tab whenever you want to **Host Room / QR** or **Scan Host QR**.
 
 ---
 
