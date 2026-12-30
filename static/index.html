@@ -8,46 +8,50 @@
   <link rel="apple-touch-icon" href="/static/logo.png" />
   <style>
     :root {
-      --bg: #f6f7fb;
+      --bg: #f6f8fa;
       --panel: #ffffff;
-      --panel-soft: #f3f4f6;
-      --panel-border: #e5e7eb;
-      --accent: #4f46e5;
-      --accent-hover: #4338ca;
-      --accent-soft: rgba(79, 70, 229, 0.1);
-      --green: #059669;
-      --green-soft: rgba(5, 150, 105, 0.11);
+      --panel-soft: #eef2f6;
+      --panel-border: #d7dde6;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --accent-text: #ffffff;
+      --accent-soft: rgba(3, 105, 161, 0.1);
+      --accent-border: rgba(3, 105, 161, 0.28);
+      --green: #047857;
+      --green-soft: rgba(4, 120, 87, 0.11);
       --green-text: #ffffff;
-      --amber: #d97706;
+      --amber: #b45309;
       --danger: #dc2626;
       --heart: #e11d48;
       --heart-soft: rgba(225, 29, 72, 0.1);
-      --text: #111827;
-      --muted: #6b7280;
-      --shadow: 0 2px 12px rgba(17, 24, 39, 0.05);
-      --backdrop: rgba(17, 24, 39, 0.45);
+      --text: #0f172a;
+      --muted: #475569;
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+      --backdrop: rgba(15, 23, 42, 0.45);
       --bottom-nav-h: 64px;
       --mini-player-h: 60px;
     }
     [data-theme="dark"] {
-      --bg: #0b0d12;
-      --panel: #141824;
-      --panel-soft: #10131d;
-      --panel-border: #23293d;
-      --accent: #6c5ce7;
-      --accent-hover: #7f70f5;
-      --accent-soft: rgba(108, 92, 231, 0.18);
-      --green: #00d2a0;
-      --green-soft: rgba(0, 210, 160, 0.12);
-      --green-text: #06211a;
-      --amber: #feca57;
+      --bg: #0a0f18;
+      --panel: #121926;
+      --panel-soft: #182233;
+      --panel-border: #263349;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --accent-text: #062030;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-border: rgba(56, 189, 248, 0.34);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --green-text: #052319;
+      --amber: #fbbf24;
       --danger: #f87171;
       --heart: #fb7185;
       --heart-soft: rgba(251, 113, 133, 0.16);
-      --text: #f1f3f9;
-      --muted: #8b95b0;
-      --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-      --backdrop: rgba(6, 8, 13, 0.78);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --shadow: 0 4px 18px rgba(0, 0, 0, 0.38);
+      --backdrop: rgba(6, 10, 18, 0.78);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -142,7 +146,7 @@
       font-weight: 700;
       color: var(--accent);
       background: var(--accent-soft);
-      border: 1px solid rgba(79, 70, 229, 0.25);
+      border: 1px solid var(--accent-border);
       padding: 2px 6px;
       border-radius: 999px;
       letter-spacing: 0.02em;
@@ -212,7 +216,7 @@
     }
     button {
       background: var(--accent);
-      color: #ffffff;
+      color: var(--accent-text);
       border: none;
       padding: 9px 15px;
       border-radius: 10px;
@@ -267,7 +271,7 @@
     }
     .invite-btn:hover:not(:disabled) {
       background: var(--accent);
-      color: #ffffff;
+      color: var(--accent-text);
     }
     .section-header {
       display: flex;
@@ -422,7 +426,7 @@
     }
     button.filter-chip.active {
       background: var(--accent);
-      color: #ffffff;
+      color: var(--accent-text);
       border-color: var(--accent);
     }
     .track-list {
@@ -565,7 +569,7 @@
       padding: 12px 14px;
       border-radius: 12px;
       background: var(--accent-soft);
-      border: 1px solid rgba(79, 70, 229, 0.22);
+      border: 1px solid var(--accent-border);
       margin-bottom: 12px;
     }
     .storage-total {
@@ -637,7 +641,7 @@
       justify-content: center;
       gap: 8px;
       background: var(--accent);
-      color: #ffffff;
+      color: var(--accent-text);
     }
     button.ready-btn.is-ready {
       background: var(--green-soft);
@@ -946,7 +950,7 @@
       padding: 0;
       border-radius: 50%;
       background: var(--accent);
-      color: #ffffff;
+      color: var(--accent-text);
       border: none;
       display: inline-flex;
       align-items: center;
@@ -1033,7 +1037,7 @@
       gap: 3px;
       text-decoration: none;
       font-weight: 600;
-      background: linear-gradient(90deg, #5b5bf7 0%, #059669 100%);
+      background: linear-gradient(90deg, var(--accent) 0%, var(--green) 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
@@ -1043,7 +1047,7 @@
     .built-by-icon {
       width: 11px;
       height: 11px;
-      color: #5b5bf7;
+      color: var(--accent);
       flex-shrink: 0;
     }
     .modal-backdrop {
@@ -1315,7 +1319,7 @@
       text-align: left;
     }
     .device-row-head:hover:not(:disabled) {
-      background: rgba(79, 70, 229, 0.04);
+      background: var(--accent-soft);
     }
     .device-row-meta {
       display: flex;
@@ -2817,9 +2821,11 @@
         const stroke = isSelf ? "var(--accent)" : (active && strength > 0.55 ? "var(--green)" : "var(--panel-border)");
         const ly = y < cy ? y - 16 : y + 21;
 
+        const numFill = active && strength > 0.55 ? "var(--green-text)" : "var(--text)";
+
         html += `
-          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + strength * 4).toFixed(1)}" fill="${fill}" fill-opacity="${active ? (0.35 + strength * 0.65).toFixed(2) : "1"}" stroke="${stroke}" stroke-width="${isSelf ? 2.5 : 1.5}" />
-          <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${idx + 1}</text>
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + strength * 4).toFixed(1)}" fill="${fill}" fill-opacity="${active ? (0.4 + strength * 0.6).toFixed(2) : "1"}" stroke="${stroke}" stroke-width="${isSelf ? 2.5 : 1.5}" />
+          <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${numFill}">${idx + 1}</text>
           <text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelf ? 700 : 500}" fill="${isSelf ? "var(--accent)" : "var(--muted)"}">${shortName.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
         `;
       });
