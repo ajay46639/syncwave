@@ -1582,49 +1582,120 @@
       border-color: var(--green);
     }
 
-    /* Desktop / Wide PC Browser Full-Width Layout (leaves mobile browsers & Android APK untouched) */
+    /* Desktop / Wide PC Browser Layout (screens >= 900px only; mobile & APK untouched) */
     @media (min-width: 900px) {
-      html:not(.native-app) .app-top-bar,
-      html:not(.native-app) .app-scroll,
-      html:not(.native-app) .mini-player-dock,
-      html:not(.native-app) .bottom-nav {
-        max-width: 100%;
-      }
       html:not(.native-app) .app-top-bar {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 12px 20px 6px;
       }
       html:not(.native-app) .app-scroll {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 12px 20px 36px;
+        overflow-x: hidden;
       }
-      html:not(.native-app) .mini-player-dock,
-      html:not(.native-app) .bottom-nav {
+      html:not(.native-app) .bs-room-card {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+      html:not(.native-app) .bs-room-top {
+        flex: 1 1 260px;
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      html:not(.native-app) .bs-room-actions {
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      html:not(.native-app) .bs-room-actions > * {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 8px 18px;
+        white-space: nowrap;
+      }
+      html:not(.native-app) .bs-room-card .upload-status {
+        flex: 1 1 100%;
+        margin-top: 2px;
+      }
+      html:not(.native-app) #tab-beatsync.active {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 16px;
+      }
+      html:not(.native-app) #tab-beatsync > .bs-room-card {
+        grid-column: 1 / -1;
+      }
+      html:not(.native-app) button.ready-btn {
+        width: auto;
+        min-width: 140px;
+        max-width: 220px;
+        padding: 9px 22px;
+      }
+      html:not(.native-app) .controls {
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+      }
+      html:not(.native-app) .controls button {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 0;
+        height: 38px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      html:not(.native-app) #tab-library .track-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+        gap: 10px;
+      }
+      html:not(.native-app) .mini-player-dock {
+        width: 100%;
+        max-width: 100%;
         border-left: none;
         border-right: none;
         border-radius: 0;
       }
       html:not(.native-app) .mini-player-inner {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 20px;
       }
       html:not(.native-app) .bottom-nav {
-        padding-left: 15vw;
-        padding-right: 15vw;
+        width: 100%;
+        max-width: 100%;
+        height: 56px;
+        border-left: none;
+        border-right: none;
+        padding-left: max(20px, calc((100% - 960px) / 2));
+        padding-right: max(20px, calc((100% - 960px) / 2));
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
       }
-      html:not(.native-app) #tab-beatsync.active {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        align-items: start;
-        gap: 14px;
-      }
-      html:not(.native-app) #tab-beatsync > .bs-room-card {
-        grid-column: 1 / -1;
-      }
-      html:not(.native-app) #tab-library .track-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      html:not(.native-app) .nav-item {
+        flex: 0 0 auto;
+        flex-direction: row;
         gap: 8px;
+        padding: 10px 24px;
+        border-radius: 10px;
+        font-size: 0.86rem;
       }
       html:not(.native-app) .sheet-card {
         max-width: 480px;
