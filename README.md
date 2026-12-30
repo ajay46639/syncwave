@@ -26,11 +26,11 @@
 
 ## Download Android App (APK)
 
-- **Latest Release (`v2.7.0`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.65 MB)*
+- **Latest Release (`v2.7.1`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.23 MB)*
 - **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
-  1. Download the latest APK (`syncwave-v2.7.0.apk`) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
+  1. Download the latest APK (`syncwave-v2.7.1.apk`) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
   2. Open the file and allow **"Install unknown apps"** when Android prompts you.
   3. Open **SyncWave** — it opens directly into the music app! Go to the **BeatSync** tab whenever you want to **Host Room / QR** or **Scan Host QR**.
 
@@ -47,14 +47,14 @@
 
 ## Features
 
-- **Native 3-Tab Music App Shell (`v2.7.0`):** High-contrast Ocean/Sky Blue light-mode default with Sun/Moon dark mode toggle (zero dark-on-dark/light-on-light contrast issues), full-width responsive PC dashboard layout (`>= 900px` browsers only; mobile & APK keep the compact app shell), fixed non-scrolling top bar + SVG icon mini-player (working Play/Pause & Next in both Solo and BeatSync modes) + 3-tab bottom bar, Room Orbit (8D circular spatial audio), universal permanent phone library across any host, and a compact **Built by apcreationz** footer clearly visible above the mini-player:
+- **Native 3-Tab Music App Shell (`v2.7.1`):** High-contrast Ocean/Sky Blue light-mode default with Sun/Moon dark mode toggle (explicit hover contrast across every button), balanced desktop dashboard layout (`max-width: 960px`, `>= 900px` browsers only; mobile & APK keep the compact app shell), fixed non-scrolling top bar + SVG icon mini-player (working Play/Pause & Next in both Solo and BeatSync modes) + 3-tab bottom bar, **Room Orbit (8D)** with a live bass-reactive **subwoofer cone & 72-bar radial equalizer** visualizer, universal permanent phone library across any host, and a compact **Built by apcreationz** footer clearly visible above the mini-player:
   - **Home:** Pure online **Search & Download** experience — search songs online or paste a URL to download permanently straight into your Library.
   - **Library:** Unified **Library + Storage manager** showing total space used (`MB`), song count, live search bar, custom sort picker (**Name**, **Date**, **Size**), **All Songs / ♥ Liked Songs** filter (`localStorage`-persisted), Spotify-style **`+` → `✓`** queue button, **`⋮`** bottom-sheet menu (**Like / Unlike**, **Add to Queue**, **Delete** with confirmation), per-song **size (MB)** and **duration (`m:ss`)**, and **Scan Phone** on Android (`MediaStore`). Tapping a row plays locally in **Solo Mode** without affecting the BeatSync room.
   - **BeatSync:** Manual room controls (**Host Room / Stop Hosting / Invite QR**, **Scan Host QR** inside APK), **`+ Upload Audio`** *(upload lives exclusively in BeatSync)*, **`Ready (5s)`** countdown handshake, `X / Y Ready` pill, **Play / Pause / Next ⏭ / Stop Local / ⟳ Sync Now**, live **`−10/−5/0/+5/+10ms`** micro-nudge (`+5ms` = forward), desktop + mobile **drag-and-drop Up Next Queue**, and **Devices** list with `✎` rename icons and animated accordion drawers (**Volume / Mute**, **Live Sync Tuning**, **Stop / Resume**).
 - **Auto-Launch Music App & Browser Gating:** The Android APK opens straight into the music app (silently starting the local engine without prompting to host or showing a persistent notification until you play music or tap **Host Room / QR**). Regular web browsers default directly to the **BeatSync** tab (with `+ Upload Audio`, queue, sync, and room controls) and show a clean Android app download card on `Home` and `Library`.
 - **Start-Time Sync (No Continuous 2-Second Drift Loop):** Instead of constantly nudging `playbackRate` every 2 seconds, every device decodes audio into RAM (`AudioBuffer`), runs a 10-ping lowest-RTT NTP burst, completes the Ready-check handshake, and schedules `AudioBufferSourceNode.start(audioCtx.currentTime + delaySeconds, offsetSeconds)` 2.5 seconds ahead — plus manual **`⟳ Sync Now`** anytime.
 - **Mobile Hosting Without Termux or PC:** The embedded **NanoHTTPD + NanoWSD** server inside the Android APK serves both the host WebView and guest browsers via an offline ZXing QR code, with WebView-pinned local/LAN navigation.
-- **Universal URL Import & Search (`yt-dlp` + `ffmpeg`):** Pull audio from links or search directly on PC/Termux hosts (`asyncio.to_thread`), and natively on Android via the embedded `youtubedl-android` + `ffmpeg` downloader (saved permanently in `files/music/`).
+- **Universal URL Import & Search (`yt-dlp` + `ffmpeg`):** Pull audio from links or search directly on PC/Termux hosts (`asyncio.to_thread`), and natively on Android via the embedded `youtubedl-android` + `ffmpeg` downloader — **every downloaded/imported song is saved straight into your visible `Music/SyncWave/` folder** (Android `MediaStore` on API 29+, `Environment.DIRECTORY_MUSIC/SyncWave` on API 28−, and `~/Music/SyncWave` on PC) so it shows up immediately in File Managers and Music players.
 - **Background & Lock-Screen Playback (Android):** Dedicated `SyncWavePlaybackService` foreground service (`foregroundServiceType="mediaPlayback"`) holding `WakeLock` and `WifiLock` with a persistent media notification (**Play / Pause / Stop**), keeping both solo playback and BeatSync LAN hosting alive with the screen locked.
 - **Auto-Play Next Queue Song:** When a track ends (or **Next ⏭** is tapped), all connected devices auto-load, auto-report ready immediately, and auto-start in lockstep with a `2.5s` countdown.
 - **QR Code Invite, mDNS & Auto-Open `start.bat`:** Double-clicking `start.bat` on Windows installs dependencies via `python -m pip`, auto-opens `http://127.0.0.1:8000` in your browser, prints an ASCII QR code, serves `/api/qr`, and advertises `_beatsync._tcp.local.` via Zeroconf.
@@ -179,8 +179,8 @@ syncwave/
 │   ├── index.html          # 3-tab web & embedded client (Home, Library, BeatSync + Invite QR)
 │   ├── logo.png            # Circular SyncWave logo (512x512)
 │   └── favicon.png         # Circular favicon (64x64)
-├── music/                  # Local/uploaded/imported audio files (gitignored)
-├── releases/               # Archived lightweight APKs (v1.0.0, v1.1.0, v2.1.0, debug); v2.2.0–v2.5.0 on GitHub Releases
+├── music/                  # Legacy local audio folder (new downloads save to ~/Music/SyncWave; gitignored)
+├── releases/               # Archived lightweight APKs (v1.0.0, v1.1.0, v2.1.0, debug); v2.2.0–v2.7.1 on GitHub Releases
 └── android-app/            # Capacitor Android app, Gradle project & embedded Java host
     ├── capacitor.config.json
     ├── www/                # Silent local-engine splash (auto-opens music app)

@@ -1768,72 +1768,6 @@
         align-items: center;
       }
     }
-    /* Stem Splitting & Routing */
-    .stems-panel {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--panel-border);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-    .stems-note {
-      font-size: 0.74rem;
-      color: var(--muted);
-      line-height: 1.35;
-      text-align: center;
-    }
-    .stems-note code {
-      background: var(--panel-soft);
-      border: 1px solid var(--panel-border);
-      border-radius: 5px;
-      padding: 1px 4px;
-      font-size: 0.71rem;
-      color: var(--text);
-    }
-    .stem-ready-badge {
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--green-soft);
-      color: var(--green);
-      border: 1px solid var(--green);
-    }
-    .stems-panel-top {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      width: 100%;
-    }
-    .stems-quick-row {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      width: 100%;
-    }
-    .stems-quick-row button.filter-chip {
-      padding: 4px 10px;
-      font-size: 0.72rem;
-    }
-    .device-stem-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-    .device-stem-row button.filter-chip {
-      flex: 1 1 auto;
-      padding: 4px 8px;
-      font-size: 0.72rem;
-    }
   </style>
 </head>
 <body>
@@ -2070,15 +2004,6 @@
             <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
           </div>
         </details>
-
-        <div id="stemsPanel" class="stems-panel">
-          <div class="stems-panel-top">
-            <button id="splitStemsBtn" type="button" class="mini-btn hidden">Split Stems</button>
-            <span id="stemReadyBadge" class="stem-ready-badge hidden">Stems Ready</span>
-            <span id="stemStatusText" class="stems-note">Checking stem splitter...</span>
-          </div>
-          <div id="quickStemRow" class="stems-quick-row hidden"></div>
-        </div>
       </div>
 
       <div class="card">
@@ -3053,7 +2978,7 @@
     let cachedTracks = [];
     let cachedQueue = [];
 
-    let activeSourceNodes = [];
+    let sourceNode = null;
     let scheduledStartCtxTime = null;
     let scheduledStartOffsetSec = 0;
     let isSourcePlaying = false;
@@ -3123,44 +3048,20 @@
     let orbitMultiplier = 1.0;
     let orbitRafId = null;
     let orbitLastFrameMs = 0;
-    let orbitRotY = 0;
-    let orbitRotX = 0.28;
-    let orbitRingPhase = 0;
+    let orbitRingRot = 0;
     let orbitBass = 0;
     let orbitMid = 0;
     let orbitHigh = 0;
-    let orbitBassAvg = 0.22;
+    let orbitBassAvg = 0.2;
     let orbitLastShockMs = 0;
-    let orbitSphereOffsetX = 0; // normalized offset relative to roomR
+    let orbitSphereOffsetX = 0;
     let orbitSphereOffsetY = 0;
     const orbitShockwaves = [];
-    const orbitTrail = []; // up to 12 tiny fading comet-tail dots
+    const orbitTrail = [];
     let orbitTrailAccum = 0;
-
-    // Precompute 240 Fibonacci-lattice micro-dots on the unit sphere (lightweight Canvas 2D 60fps)
-    const ORBIT_SPHERE_POINTS = (() => {
-      const count = 240;
-      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-      const pts = [];
-      for (let i = 0; i < count; i++) {
-        const y = 1 - (i / (count - 1)) * 2;
-        const ringR = Math.sqrt(Math.max(0, 1 - y * y));
-        const phi = goldenAngle * i;
-        pts.push({
-          x: Math.cos(phi) * ringR,
-          y,
-          z: Math.sin(phi) * ringR,
-          angle: Math.atan2(y, Math.cos(phi) * ringR) + phi * 0.35,
-        });
-      }
-      return pts;
-    })();
-
-    const ORBIT_PLATE_RINGS = [
-      { count: 28, radiusScale: 1.24, maxBumpScale: 0.24, speed: 0.28, binStart: 0, binEnd: 18 },
-      { count: 40, radiusScale: 1.5, maxBumpScale: 0.28, speed: -0.19, binStart: 4, binEnd: 40 },
-      { count: 52, radiusScale: 1.76, maxBumpScale: 0.3, speed: 0.12, binStart: 12, binEnd: 78 },
-    ];
+    const ORBIT_BAR_COUNT = 72; // symmetric left/right circular spectrum bars
+    const ORBIT_OUTER_DOT_COUNT = 60;
+    const orbitBarLevels = new Float32Array(ORBIT_BAR_COUNT);
 
     const orbitStatusPillEl = document.getElementById("orbitStatusPill");
     const orbitToggleBtn = document.getElementById("orbitToggleBtn");
@@ -3259,14 +3160,13 @@
         }
       }
 
-      // Gentle sine-wave ambient breathing fallback when idle, paused, or silent
       if (!playingNow || (targetBass + targetMid + targetHigh) < 0.025) {
-        targetBass = 0.09 + 0.07 * (0.5 + 0.5 * Math.sin(timeSec * 1.8));
-        targetMid = 0.07 + 0.05 * (0.5 + 0.5 * Math.sin(timeSec * 2.3 + 1.1));
-        targetHigh = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(timeSec * 3.1 + 2.2));
+        targetBass = 0.09 + 0.07 * (0.5 + 0.5 * Math.sin(timeSec * 1.9));
+        targetMid = 0.07 + 0.05 * (0.5 + 0.5 * Math.sin(timeSec * 2.5 + 1.1));
+        targetHigh = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(timeSec * 3.3 + 2.0));
       }
 
-      const rate = playingNow ? 0.34 : 0.1;
+      const rate = playingNow ? 0.36 : 0.1;
       orbitBass += (targetBass - orbitBass) * rate;
       orbitMid += (targetMid - orbitMid) * rate;
       orbitHigh += (targetHigh - orbitHigh) * rate;
@@ -3301,16 +3201,17 @@
       const text = cs.getPropertyValue("--text").trim() || (isDark ? "#f1f5f9" : "#0f172a");
       const muted = cs.getPropertyValue("--muted").trim() || (isDark ? "#94a3b8" : "#475569");
 
-      // Theme-specific micro-dot color transition (base -> emerald on bass peaks)
-      const baseCoreRgb = isDark ? [56, 189, 248] : [79, 70, 229];     // #38bdf8 (dark) / #4f46e5 (light)
-      const peakCoreRgb = isDark ? [16, 185, 129] : [5, 150, 105];     // #10b981 (dark) / #059669 (light)
+      // Inspired by the subwoofer radial spectrum references (electric cyan / indigo / magenta / emerald)
+      const colCyan = isDark ? [56, 189, 248] : [3, 105, 161];
+      const colIndigo = isDark ? [129, 140, 248] : [79, 70, 229];
+      const colAccentPeak = isDark ? [236, 72, 153] : [5, 150, 105]; // neon pink peaks in dark, emerald in light
+      const colEmerald = isDark ? [16, 185, 129] : [4, 120, 87];
 
       const dt = orbitLastFrameMs > 0 ? Math.min(0.08, (nowMs - orbitLastFrameMs) / 1000) : 0.016;
       const frameScale = dt * 60;
       orbitLastFrameMs = nowMs;
       const timeSec = nowMs / 1000;
       const { playingNow, bass, mid, high } = sampleAudioBands(timeSec);
-      const bassPeak = Math.max(0, Math.min(1, bass * 1.15));
 
       const order = Array.isArray(orbitState.order) ? orbitState.order : [];
       const n = order.length;
@@ -3319,54 +3220,55 @@
 
       const cx = size / 2;
       const cy = size / 2;
-      const roomR = size * 0.35; // generous padding so perimeter badges never clip
-      const innerPathR = roomR * 0.56;
+      const roomR = size * 0.35;
+      const innerPathR = roomR * 0.52;
 
-      // Smoothly rotate sphere & concentric counter-rotating dotted plates
-      orbitRotY += dt * (playingNow ? (0.45 + bass * 0.85 + mid * 0.45) : 0.22);
-      orbitRotX = 0.26 + Math.sin(timeSec * 0.5) * 0.14 + mid * 0.08;
-      orbitRingPhase += dt * (playingNow ? (1.0 + bass * 0.6) : 0.45);
+      orbitRingRot += dt * (playingNow ? (0.28 + high * 0.45) : 0.14);
 
-      // Glide sphere between center (OFF) and inner orbit path near active device (ON)
-      const targetOffX = active ? (0.56 * Math.sin(theta)) : 0;
-      const targetOffY = active ? (-0.56 * Math.cos(theta)) : 0;
+      // Glide subwoofer core between center (OFF) and inner orbit path near active device (ON)
+      const targetOffX = active ? (0.52 * Math.sin(theta)) : 0;
+      const targetOffY = active ? (-0.52 * Math.cos(theta)) : 0;
       const followRate = 1 - Math.exp(-dt * 9.0);
       orbitSphereOffsetX += (targetOffX - orbitSphereOffsetX) * followRate;
       orbitSphereOffsetY += (targetOffY - orbitSphereOffsetY) * followRate;
 
-      const sphereX = cx + orbitSphereOffsetX * roomR;
-      const sphereY = cy + orbitSphereOffsetY * roomR;
+      const coreX = cx + orbitSphereOffsetX * roomR;
+      const coreY = cy + orbitSphereOffsetY * roomR;
 
-      const baseSphereR = size * (active ? 0.105 : 0.14);
-      const spherePulseR = baseSphereR * (1 + bass * (playingNow ? 0.28 : 0.12));
+      const speakerBaseR = size * (active ? 0.105 : 0.145);
+      const kickPump = 1 + bass * (playingNow ? 0.19 : 0.07);
+      const rimR = speakerBaseR * kickPump;
+      const barMaxLen = size * (active ? 0.088 : 0.128);
+      const barBaseR = rimR + 4;
+      const outerDotR = barBaseR + barMaxLen * 0.78 + bass * 8 + 7;
 
-      // Update fading comet tail (~12 trailing dots) while orbiting
+      // Orbit comet trail
       if (active) {
         orbitTrailAccum += dt;
         if (orbitTrailAccum >= 0.032) {
           orbitTrailAccum = 0;
-          orbitTrail.unshift({ x: sphereX, y: sphereY });
+          orbitTrail.unshift({ x: coreX, y: coreY });
           if (orbitTrail.length > 12) orbitTrail.pop();
         }
       } else if (orbitTrail.length) {
         orbitTrail.length = 0;
       }
 
-      // Update beat-detection shockwave pool (~220ms cooldown)
+      // Beat-triggered bass shockwave rings
       orbitBassAvg += (bass - orbitBassAvg) * 0.08;
-      if (playingNow && bass > Math.max(0.42, orbitBassAvg + 0.14) && (nowMs - orbitLastShockMs) >= 220) {
+      if (playingNow && bass > Math.max(0.4, orbitBassAvg + 0.13) && (nowMs - orbitLastShockMs) >= 210) {
         orbitLastShockMs = nowMs;
         orbitShockwaves.push({
-          x: sphereX,
-          y: sphereY,
-          r: baseSphereR * 0.95,
-          alpha: 0.72,
+          x: coreX,
+          y: coreY,
+          r: rimR + 2,
+          alpha: 0.75,
           mix: Math.min(1, bass * 1.15),
         });
         if (orbitShockwaves.length > 6) orbitShockwaves.shift();
       }
 
-      // 1. Subtle outer room ring + 12 radial ticks + inner guide path
+      // 1. Subtle room perimeter ring + 12 ticks + inner orbit track
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, roomR, 0, Math.PI * 2);
@@ -3391,11 +3293,10 @@
       if (active) {
         ctx.beginPath();
         ctx.arc(cx, cy, innerPathR, 0, Math.PI * 2);
-        ctx.strokeStyle = hexToRgba(green, 0.14);
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = hexToRgba(green, 0.15);
+        ctx.lineWidth = 1.15;
         ctx.stroke();
 
-        // Subtle anchor dot at room center
         ctx.beginPath();
         ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
         ctx.fillStyle = hexToRgba(muted, 0.32);
@@ -3403,21 +3304,19 @@
       }
       ctx.restore();
 
-      // 2. Comet tail of ~12 tiny fading dots along the orbital path
+      // 2. Orbit comet tail
       if (active && orbitTrail.length > 1) {
         for (let i = orbitTrail.length - 1; i >= 1; i--) {
           const pt = orbitTrail[i];
           const frac = 1 - i / orbitTrail.length;
-          const tr = 1.1 + frac * (2.6 + bass * 1.4);
-          const ta = frac * (0.42 + bass * 0.25);
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, tr, 0, Math.PI * 2);
-          ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, frac * bassPeak + 0.3, ta);
+          ctx.arc(pt.x, pt.y, 1.2 + frac * (2.6 + bass * 1.4), 0, Math.PI * 2);
+          ctx.fillStyle = lerpRgbRgba(colCyan, colEmerald, frac, frac * (0.38 + bass * 0.22));
           ctx.fill();
         }
       }
 
-      // 3. Crisp subtle glowing tether line from core to active device node
+      // 3. Glowing radial tether beam to active device node
       if (active) {
         order.forEach((sid, idx) => {
           const strength = computeOrbitMultiplierForDevice(sid, theta);
@@ -3425,127 +3324,160 @@
           const angle = (idx / n) * Math.PI * 2;
           const dx = cx + roomR * Math.sin(angle);
           const dy = cy - roomR * Math.cos(angle);
-          const tGrad = ctx.createLinearGradient(sphereX, sphereY, dx, dy);
-          tGrad.addColorStop(0, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak, Math.min(0.65, (strength - 0.35) * 0.85)));
-          tGrad.addColorStop(1, hexToRgba(green, Math.min(0.7, strength * 0.6)));
+          const tGrad = ctx.createLinearGradient(coreX, coreY, dx, dy);
+          tGrad.addColorStop(0, lerpRgbRgba(colCyan, colAccentPeak, bass, Math.min(0.65, (strength - 0.3) * 0.85)));
+          tGrad.addColorStop(1, hexToRgba(green, Math.min(0.75, strength * 0.65)));
           ctx.beginPath();
-          ctx.moveTo(sphereX, sphereY);
+          ctx.moveTo(coreX, coreY);
           ctx.lineTo(dx, dy);
           ctx.strokeStyle = tGrad;
-          ctx.lineWidth = 1.1 + strength * 1.5;
+          ctx.lineWidth = 1.2 + strength * 1.5;
           ctx.stroke();
         });
       }
 
-      // 4. Expanding bass-hit shockwave ripples
+      // 4. Expanding bass-hit shockwave rings
       for (let i = orbitShockwaves.length - 1; i >= 0; i--) {
         const sw = orbitShockwaves[i];
         sw.r += 2.8 * frameScale;
-        sw.alpha -= 0.022 * frameScale;
+        sw.alpha -= 0.024 * frameScale;
         if (sw.alpha <= 0.01) {
           orbitShockwaves.splice(i, 1);
           continue;
         }
         ctx.beginPath();
         ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
-        ctx.strokeStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, sw.mix, sw.alpha);
-        ctx.lineWidth = 1.2 + sw.alpha * 1.6;
+        ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, sw.mix, sw.alpha);
+        ctx.lineWidth = 1.3 + sw.alpha * 1.8;
         ctx.stroke();
       }
 
-      // 5. Soft glowing radial aura behind the core
-      const auraR = baseSphereR * (2.25 + bass * 0.7);
-      const aura = ctx.createRadialGradient(sphereX, sphereY, baseSphereR * 0.1, sphereX, sphereY, auraR);
-      aura.addColorStop(0, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak, 0.22 + bass * 0.22));
-      aura.addColorStop(0.55, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak * 0.65, 0.07 + mid * 0.07));
-      aura.addColorStop(1, lerpRgbRgba(baseCoreRgb, peakCoreRgb, 0, 0));
+      // 5. Soft radial neon glow halo behind subwoofer spectrum plate
+      const haloR = barBaseR + barMaxLen * (1.05 + bass * 0.35);
+      const halo = ctx.createRadialGradient(coreX, coreY, rimR * 0.3, coreX, coreY, haloR);
+      halo.addColorStop(0, lerpRgbRgba(colIndigo, colCyan, 0.5, isDark ? (0.3 + bass * 0.2) : (0.16 + bass * 0.14)));
+      halo.addColorStop(0.55, lerpRgbRgba(colCyan, colAccentPeak, bass * 0.6, isDark ? (0.14 + mid * 0.1) : (0.07 + mid * 0.06)));
+      halo.addColorStop(1, lerpRgbRgba(colIndigo, colCyan, 0, 0));
       ctx.beginPath();
-      ctx.arc(sphereX, sphereY, auraR, 0, Math.PI * 2);
-      ctx.fillStyle = aura;
+      ctx.arc(coreX, coreY, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = halo;
       ctx.fill();
 
-      // 6. Three concentric counter-rotating dotted circular plate / FFT equalizer rings (28, 40, 52 dots)
-      const hasBins = Boolean(playingNow && analyserFreqData && analyserFreqData.length >= 80);
-      ORBIT_PLATE_RINGS.forEach((ring, rIdx) => {
-        const baseR = baseSphereR * (ring.radiusScale + bass * 0.18);
-        const maxBump = baseSphereR * ring.maxBumpScale;
-        const rot = orbitRingPhase * ring.speed;
-        const binSpan = ring.binEnd - ring.binStart;
-
-        for (let i = 0; i < ring.count; i++) {
-          const frac = i / ring.count;
-          const ang = frac * Math.PI * 2 + rot;
-          // Mirror around ring for symmetric 360° vinyl/radar equalizer feel
-          const mirrorFrac = frac <= 0.5 ? frac * 2 : (1 - frac) * 2;
-          let freqVal = 0;
-          if (hasBins) {
-            const binIdx = Math.min(analyserFreqData.length - 1, ring.binStart + Math.floor(mirrorFrac * binSpan));
-            freqVal = analyserFreqData[binIdx] / 255;
-          } else {
-            freqVal = 0.12 + 0.1 * Math.sin(ang * 4 + timeSec * (2.2 - rIdx * 0.4));
-          }
-
-          const rr = baseR + freqVal * maxBump;
-          const px = sphereX + rr * Math.cos(ang);
-          const py = sphereY + rr * Math.sin(ang);
-
-          // High-band crisp sparkle/brightness flicker on outer rings
-          const sparkle = rIdx >= 1 ? (high * (0.4 + 0.6 * Math.abs(Math.sin(i * 12.9898 + timeSec * 14)))) : high * 0.25;
-          const dotR = (0.95 + rIdx * 0.08) + freqVal * 1.15 + sparkle * 0.65;
-          const colorMix = Math.min(1, bassPeak * (0.4 + freqVal * 0.6));
-          const alpha = Math.min(1, 0.28 + freqVal * 0.52 + sparkle * 0.36);
-
-          ctx.beginPath();
-          ctx.arc(px, py, dotR, 0, Math.PI * 2);
-          ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, colorMix, alpha);
-          ctx.fill();
-        }
-      });
-
-      // 7. Dense 240-dot 3D Fibonacci-lattice core with surface wave/ripple & bass blast displacement
-      const cosY = Math.cos(orbitRotY);
-      const sinY = Math.sin(orbitRotY);
-      const cosX = Math.cos(orbitRotX);
-      const sinX = Math.sin(orbitRotX);
-      const fov = 2.8;
-      const projected = [];
-
-      for (let i = 0; i < ORBIT_SPHERE_POINTS.length; i++) {
-        const p = ORBIT_SPHERE_POINTS[i];
-        const wave = Math.sin(p.angle * 3.0 + timeSec * 4.2) * mid * 0.24 + bass * 0.45;
-        const radScale = 1 + wave * (playingNow ? 1.0 : 0.45);
-
-        const rx = p.x * radScale;
-        const ry = p.y * radScale;
-        const rz = p.z * radScale;
-
-        const x1 = rx * cosY + rz * sinY;
-        const z1 = -rx * sinY + rz * cosY;
-        const y2 = ry * cosX - z1 * sinX;
-        const z2 = ry * sinX + z1 * cosX;
-
-        const persp = fov / (fov + z2);
-        const sx = sphereX + x1 * spherePulseR * persp;
-        const sy = sphereY + y2 * spherePulseR * persp;
-        const depth = Math.max(0, Math.min(1, (1 - z2) * 0.5));
-        projected.push({ sx, sy, z: z2, depth, persp, wave });
-      }
-      projected.sort((a, b) => b.z - a.z);
-
-      for (let i = 0; i < projected.length; i++) {
-        const q = projected[i];
-        const dotR = Math.max(0.9, Math.min(2.4, (1.0 + q.depth * 1.15 + Math.max(0, q.wave) * 0.45) * (0.85 + q.persp * 0.15)));
-        const alpha = Math.min(1, 0.2 + q.depth * (0.64 + bass * 0.22));
-        const mix = Math.min(1, bassPeak * (0.55 + q.depth * 0.45));
+      // 6. Outer crisp rotating dotted ring (inspired by Videezy circular equalizer references)
+      for (let i = 0; i < ORBIT_OUTER_DOT_COUNT; i++) {
+        const frac = i / ORBIT_OUTER_DOT_COUNT;
+        const ang = frac * Math.PI * 2 + orbitRingRot;
+        const sparkle = high * (0.35 + 0.65 * Math.abs(Math.sin(i * 17.3 + timeSec * 12)));
+        const dx = coreX + outerDotR * Math.cos(ang);
+        const dy = coreY + outerDotR * Math.sin(ang);
+        const dr = 0.9 + sparkle * 1.05 + (i % 5 === 0 ? 0.55 : 0);
+        const da = Math.min(1, (i % 5 === 0 ? 0.6 : 0.28) + sparkle * 0.45);
         ctx.beginPath();
-        ctx.arc(q.sx, q.sy, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, mix, alpha);
+        ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+        ctx.fillStyle = lerpRgbRgba(colCyan, colIndigo, frac, da);
         ctx.fill();
       }
 
-      // 8. Device nodes & non-clipping perimeter badges synced to GainNode weight
+      // 7. Symmetric 360° Radial Equalizer Spectrum Bars (72 rounded bars mirrored left/right)
+      const hasBins = Boolean(playingNow && analyserFreqData && analyserFreqData.length >= 64);
+      const half = ORBIT_BAR_COUNT / 2;
+      ctx.save();
+      ctx.lineCap = "round";
+      const barWidth = Math.max(2.0, (2 * Math.PI * barBaseR) / ORBIT_BAR_COUNT * 0.52);
+      ctx.lineWidth = barWidth;
+
+      for (let i = 0; i < ORBIT_BAR_COUNT; i++) {
+        // Mirror around top->bottom so both sides bounce symmetrically like a pro subwoofer visualizer
+        const mirrorIdx = i < half ? i : (ORBIT_BAR_COUNT - 1 - i);
+        const freqFrac = mirrorIdx / Math.max(1, half - 1);
+        let rawVal = 0;
+        if (hasBins) {
+          // Emphasize bass & lower-mid punchy sweep around the ring
+          const binIdx = Math.min(analyserFreqData.length - 1, Math.floor(Math.pow(freqFrac, 1.35) * 62));
+          rawVal = analyserFreqData[binIdx] / 255;
+        } else {
+          rawVal = 0.1 + 0.08 * Math.sin(freqFrac * Math.PI * 4 - timeSec * 2.8) + 0.06 * Math.sin(i * 0.55 + timeSec * 1.9);
+        }
+        // Fast attack, smooth decay for punchy Trap-Nation bar motion
+        const prev = orbitBarLevels[i];
+        const smoothed = rawVal > prev ? prev + (rawVal - prev) * 0.58 : prev + (rawVal - prev) * 0.22;
+        orbitBarLevels[i] = smoothed;
+
+        const barLen = 3.5 + Math.pow(Math.max(0, smoothed), 1.15) * barMaxLen;
+        const ang = (i / ORBIT_BAR_COUNT) * Math.PI * 2 - Math.PI / 2;
+        const x1 = coreX + barBaseR * Math.cos(ang);
+        const y1 = coreY + barBaseR * Math.sin(ang);
+        const x2 = coreX + (barBaseR + barLen) * Math.cos(ang);
+        const y2 = coreY + (barBaseR + barLen) * Math.sin(ang);
+
+        // Smooth color sweep around circle: cyan -> indigo -> pink/emerald peak
+        let c1;
+        if (freqFrac < 0.5) {
+          c1 = lerpRgbRgba(colCyan, colIndigo, freqFrac * 2, Math.min(1, 0.72 + smoothed * 0.28));
+        } else {
+          c1 = lerpRgbRgba(colIndigo, colAccentPeak, (freqFrac - 0.5) * 2, Math.min(1, 0.72 + smoothed * 0.28));
+        }
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = c1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 8. Concentric Subwoofer Speaker Cone Core (outer surround, cone shading, pulsing bass ring & dust cap)
+      // Outer surround rubber rim
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, rimR, 0, Math.PI * 2);
+      const rimGrad = ctx.createRadialGradient(coreX, coreY, rimR * 0.72, coreX, coreY, rimR);
+      rimGrad.addColorStop(0, isDark ? "#0b1220" : "#1e293b");
+      rimGrad.addColorStop(0.65, isDark ? "#1e293b" : "#334155");
+      rimGrad.addColorStop(1, isDark ? "#334155" : "#0f172a");
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.0 + bass * 1.4;
+      ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, bass, 0.75 + bass * 0.25);
+      ctx.stroke();
+
+      // Inner recessed speaker cone
+      const coneR = rimR * 0.78;
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, coneR, 0, Math.PI * 2);
+      const coneGrad = ctx.createRadialGradient(coreX - coneR * 0.2, coreY - coneR * 0.2, coneR * 0.08, coreX, coreY, coneR);
+      coneGrad.addColorStop(0, isDark ? "#1e293b" : "#334155");
+      coneGrad.addColorStop(0.7, isDark ? "#0f172a" : "#1e293b");
+      coneGrad.addColorStop(1, isDark ? "#020617" : "#0f172a");
+      ctx.fillStyle = coneGrad;
+      ctx.fill();
+
+      // Thin glowing mid-cone bass ring
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, coneR * (0.72 + mid * 0.06), 0, Math.PI * 2);
+      ctx.strokeStyle = lerpRgbRgba(colIndigo, colCyan, 0.5, 0.45 + bass * 0.45);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Pulsing center dust-cap ring (like the glowing red/cyan inner ring in the reference!)
+      const capR = coneR * (0.44 + bass * 0.14);
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, capR, 0, Math.PI * 2);
+      const capGrad = ctx.createRadialGradient(coreX, coreY, capR * 0.15, coreX, coreY, capR);
+      capGrad.addColorStop(0, isDark ? "#0f172a" : "#1e293b");
+      capGrad.addColorStop(1, isDark ? "#020617" : "#0f172a");
+      ctx.fillStyle = capGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.4 + bass * 1.8;
+      ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, Math.min(1, bass * 1.1), 0.92);
+      ctx.stroke();
+
+      // Crisp centered "8D" badge inside the woofer dust cap
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.font = `800 ${active ? 10 : 12.5}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillStyle = lerpRgbRgba([226, 232, 240], isDark ? [56, 189, 248] : [255, 255, 255], bass * 0.5, 0.95);
+      ctx.fillText("8D", coreX, coreY + 0.5);
+
+      // 9. Device nodes & non-clipping perimeter badges synced to GainNode weight
       order.forEach((sid, idx) => {
         const dev = byId.get(String(sid));
         const label = dev ? dev.label : `Device #${sid}`;
@@ -3559,7 +3491,6 @@
         const isHot = active && strength > 0.55;
         const nodeR = (size >= 360 ? 13.5 : 12) + (active ? strength * 4.5 : 0);
 
-        // Outer ring pulsed in exact sync with GainNode weight + bass
         if (active && strength > 0.25) {
           ctx.beginPath();
           ctx.arc(x, y, nodeR + 3 + strength * 6 + bass * 5, 0, Math.PI * 2);
@@ -3573,7 +3504,6 @@
           ctx.fill();
         }
 
-        // Device circle
         ctx.beginPath();
         ctx.arc(x, y, nodeR, 0, Math.PI * 2);
         ctx.fillStyle = isHot ? green : panel;
@@ -3582,12 +3512,10 @@
         ctx.strokeStyle = isSelf ? accent : (isHot ? green : border);
         ctx.stroke();
 
-        // Device index number
         ctx.font = `700 ${size >= 360 ? 12 : 11}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
         ctx.fillStyle = isHot ? greenText : text;
         ctx.fillText(String(idx + 1), x, y + 0.5);
 
-        // Perimeter label (pushed cleanly outward with edge clamping so badges never clip)
         const labelOffset = nodeR + 15;
         let lx = cx + (roomR + labelOffset) * Math.sin(angle);
         let ly = cy - (roomR + labelOffset) * Math.cos(angle);
@@ -3751,375 +3679,41 @@
     let soloUrl = null;
     let soloName = null;
 
-    // Stem Splitting & Per-Device Stem Routing state
-    const STEM_OPTIONS = [
-      { key: "full", label: "Full Mix" },
-      { key: "vocals", label: "Vocals" },
-      { key: "drums", label: "Drums" },
-      { key: "bass", label: "Bass" },
-      { key: "other", label: "Other" },
-    ];
-    const STEM_KEYS = ["vocals", "drums", "bass", "other"];
-    let hasStemSplitter = false;
-    let activeStems = {};
-    let myStems = ["full"];
-    let stemSplitInFlight = false;
-    let stemSplitMessage = "";
-    const stemBufferCache = new Map(); // keyed as "<track_url>:<stem>"
-    const splitStemsBtn = document.getElementById("splitStemsBtn");
-    const stemReadyBadgeEl = document.getElementById("stemReadyBadge");
-    const stemStatusTextEl = document.getElementById("stemStatusText");
-    const quickStemRowEl = document.getElementById("quickStemRow");
-
-    function normalizeStemsList(rawStems, fallbackSingle = null) {
-      let items = [];
-      if (Array.isArray(rawStems)) {
-        items = rawStems.map((s) => String(s || "").trim().toLowerCase());
-      } else if (typeof rawStems === "string") {
-        items = [rawStems.trim().toLowerCase()];
-      } else if (typeof fallbackSingle === "string") {
-        items = [fallbackSingle.trim().toLowerCase()];
-      }
-      if (items.includes("full")) return ["full"];
-      const selected = new Set(items.filter((s) => STEM_KEYS.includes(s)));
-      if (selected.size === 0 || selected.size === STEM_KEYS.length) return ["full"];
-      return STEM_KEYS.filter((s) => selected.has(s));
-    }
-
-    function toggleStemInList(currentList, clickedKey) {
-      const normalized = normalizeStemsList(currentList);
-      const key = String(clickedKey || "full").trim().toLowerCase();
-      if (key === "full") return ["full"];
-      if (!STEM_KEYS.includes(key)) return normalized;
-      const set = new Set(normalized[0] === "full" ? [] : normalized);
-      if (set.has(key)) set.delete(key);
-      else set.add(key);
-      return normalizeStemsList(Array.from(set));
-    }
-
-    function formatStemsLabel(stemsList) {
-      const norm = normalizeStemsList(stemsList);
-      if (norm[0] === "full") return "Full Mix";
-      return norm
-        .map((k) => (STEM_OPTIONS.find((o) => o.key === k) || { label: k }).label)
-        .join(" + ");
-    }
-
-    function isFullMixStems(stemsList) {
-      const norm = normalizeStemsList(stemsList);
-      return norm[0] === "full";
-    }
-
-    function getStemGainScale(stemsList) {
-      const norm = normalizeStemsList(stemsList);
-      if (norm[0] === "full") return 1.0;
-      return 1 / Math.sqrt(norm.length);
-    }
-
-    function activeHasStems() {
-      return Boolean(
-        activeStems &&
-        activeStems.vocals &&
-        activeStems.drums &&
-        activeStems.bass &&
-        activeStems.other
-      );
-    }
-
-    function pruneStemCacheForTrack(trackUrl) {
-      if (!trackUrl) {
-        stemBufferCache.clear();
-        return;
-      }
-      const prefix = `${trackUrl}:`;
-      for (const key of Array.from(stemBufferCache.keys())) {
-        if (!key.startsWith(prefix)) stemBufferCache.delete(key);
-      }
-    }
-
-    function getTargetAudioUrlForStem(trackUrl, stemKey) {
-      if (!trackUrl) return null;
-      if (stemKey && stemKey !== "full" && activeStems && activeStems[stemKey]) {
-        return activeStems[stemKey];
-      }
-      return trackUrl;
-    }
-
-    function renderQuickStemButtons() {
-      if (!quickStemRowEl) return;
-      if (!activeHasStems()) {
-        quickStemRowEl.classList.add("hidden");
-        quickStemRowEl.innerHTML = "";
-        return;
-      }
-      quickStemRowEl.classList.remove("hidden");
-      quickStemRowEl.innerHTML = "";
-      STEM_OPTIONS.forEach((opt) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        const isActive = myStems.includes(opt.key);
-        btn.className = "filter-chip" + (isActive ? " active" : "");
-        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
-        btn.textContent = opt.label;
-        btn.addEventListener("click", () => {
-          const nextStems = toggleStemInList(myStems, opt.key);
-          if (ws && ws.readyState === WebSocket.OPEN && myClientId !== null) {
-            ws.send(JSON.stringify({
-              type: "set_device_stem",
-              target_device_id: myClientId,
-              stems: nextStems,
-            }));
-          } else {
-            switchActiveStems(nextStems);
-          }
-        });
-        quickStemRowEl.appendChild(btn);
-      });
-    }
-
-    function updateStemsPanelUI() {
-      if (!splitStemsBtn || !stemReadyBadgeEl || !stemStatusTextEl) return;
-      const hasTrack = Boolean(roomState && roomState.track_url && roomState.track_name);
-      const ready = activeHasStems();
-
-      if (ready) {
-        splitStemsBtn.classList.add("hidden");
-        stemReadyBadgeEl.classList.remove("hidden");
-        stemStatusTextEl.textContent = "This device:";
-        stemStatusTextEl.classList.remove("hidden");
-        renderQuickStemButtons();
-        return;
-      }
-
-      renderQuickStemButtons();
-
-      if (!hasStemSplitter) {
-        splitStemsBtn.classList.add("hidden");
-        stemReadyBadgeEl.classList.add("hidden");
-        stemStatusTextEl.classList.remove("hidden");
-        stemStatusTextEl.innerHTML = 'Stem splitting requires a PC/Laptop host. Run <code>setup_stems.bat</code> on your laptop to enable.';
-        return;
-      }
-
-      if (stemSplitInFlight) {
-        splitStemsBtn.classList.remove("hidden");
-        splitStemsBtn.disabled = true;
-        splitStemsBtn.innerHTML = '<span class="spinner"></span> Splitting...';
-        stemReadyBadgeEl.classList.add("hidden");
-        stemStatusTextEl.textContent = stemSplitMessage || "Separating Vocals, Drums, Bass & Other...";
-        stemStatusTextEl.classList.remove("hidden");
-      } else {
-        splitStemsBtn.classList.remove("hidden");
-        splitStemsBtn.disabled = !hasTrack;
-        splitStemsBtn.textContent = "Split Stems";
-        stemReadyBadgeEl.classList.add("hidden");
-        stemStatusTextEl.textContent = hasTrack ? (stemSplitMessage || "") : "Select a song to split stems.";
-        stemStatusTextEl.classList.toggle("hidden", !stemStatusTextEl.textContent);
-      }
-    }
-
-    async function fetchServerCapabilities() {
-      try {
-        const res = await fetch("/api/info");
-        if (res.ok) {
-          const data = await res.json();
-          hasStemSplitter = Boolean(data && data.has_stem_splitter);
-        }
-      } catch (e) {}
-      updateStemsPanelUI();
-    }
-    fetchServerCapabilities();
-
-    if (splitStemsBtn) {
-      splitStemsBtn.addEventListener("click", async () => {
-        if (!roomState || !roomState.track_name || stemSplitInFlight) return;
-        stemSplitInFlight = true;
-        stemSplitMessage = "Splitting stems (first run downloads ONNX model)...";
-        updateStemsPanelUI();
-        try {
-          const res = await fetch("/api/split-stems", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ filename: roomState.track_name, model: "htdemucs" }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.detail || `Split failed (HTTP ${res.status})`);
-          if (data.stems && Object.keys(data.stems).length === 4) {
-            activeStems = data.stems;
-            stemSplitInFlight = false;
-            stemSplitMessage = "";
-            updateStemsPanelUI();
-            renderDevicesList(true);
-          }
-        } catch (err) {
-          stemSplitInFlight = false;
-          stemSplitMessage = err.message || "Stem split failed.";
-          updateStemsPanelUI();
-        }
-      });
-    }
-
-    function getCachedBuffersForStems(trackUrl, stemsList) {
-      if (!trackUrl) return [];
-      const norm = normalizeStemsList(stemsList);
-      if (norm[0] === "full" || !activeHasStems()) {
-        const fullBuf = stemBufferCache.get(`${trackUrl}:full`) || activeBuffer;
-        return fullBuf ? [fullBuf] : [];
-      }
-      const buffers = [];
-      for (const s of norm) {
-        const cached = stemBufferCache.get(`${trackUrl}:${s}`);
-        if (!cached) return null; // missing at least one selected stem
-        buffers.push(cached);
-      }
-      return buffers;
-    }
-
-    async function ensureStemBuffersLoaded(trackUrl, stemsList) {
-      const norm = normalizeStemsList(stemsList);
-      if (norm[0] === "full" || !activeHasStems()) {
-        const fullKey = `${trackUrl}:full`;
-        if (stemBufferCache.has(fullKey)) return [stemBufferCache.get(fullKey)];
-        if (activeBuffer && activeBufferUrl === trackUrl) {
-          stemBufferCache.set(fullKey, activeBuffer);
-          return [activeBuffer];
-        }
-        const res = await fetch(trackUrl);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const buf = await res.arrayBuffer();
-        const ctx = ensureAudioContext();
-        if (!ctx) return [];
-        const decoded = await ctx.decodeAudioData(buf.slice(0));
-        stemBufferCache.set(fullKey, decoded);
-        return [decoded];
-      }
-
-      const ctx = ensureAudioContext();
-      if (!ctx) return [];
-      return Promise.all(
-        norm.map(async (s) => {
-          const cacheKey = `${trackUrl}:${s}`;
-          if (stemBufferCache.has(cacheKey)) return stemBufferCache.get(cacheKey);
-          const url = getTargetAudioUrlForStem(trackUrl, s);
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const buf = await res.arrayBuffer();
-          const decoded = await ctx.decodeAudioData(buf.slice(0));
-          stemBufferCache.set(cacheKey, decoded);
-          return decoded;
-        })
-      );
-    }
-
-    function startSourcesAt(buffers, startCtxTime, offsetSeconds) {
-      if (!audioCtx || !Array.isArray(buffers) || !buffers.length) return false;
-      const playable = buffers.filter((b) => b && b.duration > offsetSeconds);
-      if (!playable.length) return false;
-
+    function startSingleSourceAt(buffer, startCtxTime, offsetSeconds) {
+      if (!audioCtx || !buffer || offsetSeconds >= buffer.duration) return false;
       stopCurrentSource();
       applyLocalGain();
-      const dest = gainNode || audioCtx.destination;
-      const batch = [];
-      let primarySrc = null;
-      let maxDuration = -1;
-
-      for (const buf of playable) {
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        src.connect(dest);
-        // Parallel tap into AnalyserNode (not connected to destination, so zero gain impact)
-        if (analyserNode) {
-          try { src.connect(analyserNode); } catch (e) {}
-        }
-        batch.push(src);
-        if (buf.duration > maxDuration) {
-          maxDuration = buf.duration;
-          primarySrc = src;
-        }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(gainNode || audioCtx.destination);
+      if (analyserNode) {
+        try { src.connect(analyserNode); } catch (e) {}
       }
-
-      // Start all selected stem nodes at the exact same hardware AudioContext timestamp & offset.
-      for (const src of batch) {
-        src.start(startCtxTime, offsetSeconds);
-      }
-
-      activeSourceNodes = batch;
+      src.start(startCtxTime, offsetSeconds);
+      sourceNode = src;
       scheduledStartCtxTime = startCtxTime;
       scheduledStartOffsetSec = offsetSeconds;
       isSourcePlaying = true;
-
-      if (primarySrc) {
-        primarySrc.onended = () => {
-          if (activeSourceNodes === batch) {
-            const finishedUrl = activeBufferUrl;
-            activeSourceNodes = [];
-            scheduledStartCtxTime = null;
-            isSourcePlaying = false;
-            awaitingRecalibrateApply = false;
-            setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
-            syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
-            if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
-              ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
-            }
+      src.onended = () => {
+        if (sourceNode === src) {
+          const finishedUrl = activeBufferUrl;
+          sourceNode = null;
+          scheduledStartCtxTime = null;
+          isSourcePlaying = false;
+          awaitingRecalibrateApply = false;
+          setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
+          syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+          if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
+            ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
           }
-        };
-      }
+        }
+      };
       return true;
-    }
-
-    async function switchActiveStems(nextStemsRaw) {
-      const normalized = normalizeStemsList(nextStemsRaw);
-      const selectionKey = normalized.join(",");
-      myStems = normalized;
-      renderQuickStemButtons();
-      applyLocalGain();
-      if (!roomState || !roomState.track_url) return;
-      const trackUrl = roomState.track_url;
-
-      const cached = getCachedBuffersForStems(trackUrl, myStems);
-      if (cached && cached.length) {
-        if (roomState.is_playing && !localStopped && !soloMode && audioUnlocked && audioCtx) {
-          swapLiveSourcesAtCurrentPos(cached);
-        } else {
-          setSyncStatus(`${formatStemsLabel(myStems)} ready`);
-        }
-        return;
-      }
-
-      try {
-        setSyncStatus(`Loading ${formatStemsLabel(myStems)}...`);
-        const loaded = await ensureStemBuffersLoaded(trackUrl, myStems);
-        if (!roomState || roomState.track_url !== trackUrl || myStems.join(",") !== selectionKey) return;
-        if (!loaded.length) return;
-        if (roomState.is_playing && !localStopped && !soloMode && audioUnlocked && audioCtx) {
-          swapLiveSourcesAtCurrentPos(loaded);
-        } else {
-          setSyncStatus(`${formatStemsLabel(myStems)} ready`);
-        }
-      } catch (e) {
-        setSyncStatus(`Failed to load ${formatStemsLabel(myStems)}`);
-      }
-    }
-
-    function swapLiveSourcesAtCurrentPos(buffers) {
-      if (!audioCtx || !roomState || !roomState.is_playing || localStopped || soloMode) return;
-      if (!Array.isArray(buffers) || !buffers.length) return;
-      const nowCtx = audioCtx.currentTime;
-      const srvNow = estimatedServerNowMs();
-      const rawDelaySec = (roomState.anchor_server_ms - srvNow) / 1000.0;
-      const delaySeconds = rawDelaySec - latencyOffsetMs / 1000.0;
-      const startCtxTime = delaySeconds > 0 ? nowCtx + delaySeconds : nowCtx;
-      const offsetSeconds = delaySeconds > 0
-        ? Math.max(0, roomState.anchor_position_sec)
-        : Math.max(0, roomState.anchor_position_sec + (-delaySeconds));
-      startSourcesAt(buffers, startCtxTime, offsetSeconds);
-      updatePlaybackUI();
     }
 
     function applyLocalGain() {
       const baseGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
-      const stemHeadroom = (!soloMode && activeHasStems()) ? getStemGainScale(myStems) : 1.0;
-      const targetGain = soloMode ? baseGain : baseGain * orbitMultiplier * stemHeadroom;
+      const targetGain = soloMode ? baseGain : baseGain * orbitMultiplier;
       if (typeof soloAudio !== "undefined" && soloAudio) {
         soloAudio.volume = baseGain;
       }
@@ -4153,13 +3747,7 @@
           const lat = typeof d.latency_offset_ms === "number" ? d.latency_offset_ms : 0;
           const signedLat = `${lat > 0 ? "+" : ""}${lat}ms`;
           if (labelEl) { labelEl.textContent = d.label; labelEl.title = d.label; }
-          if (metaEl) {
-            const devStems = normalizeStemsList(d.stems, d.stem);
-            const stemSuffix = (activeHasStems() && !isFullMixStems(devStems))
-              ? ` · ${formatStemsLabel(devStems)}`
-              : "";
-            metaEl.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}${stemSuffix}`;
-          }
+          if (metaEl) metaEl.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}`;
           if (pct) pct.textContent = muted ? "Mute" : `${vol}%`;
           if (muteBtn) muteBtn.textContent = muted ? "🔇" : "🔊";
           if (slider && activeVolSliderId !== d.id) slider.value = String(vol);
@@ -4233,11 +3821,7 @@
         meta.className = "device-row-meta";
         const metaSummary = document.createElement("span");
         metaSummary.className = "device-meta-summary";
-        const devStems = normalizeStemsList(d.stems, d.stem);
-        const stemSuffix = (activeHasStems() && !isFullMixStems(devStems))
-          ? ` · ${formatStemsLabel(devStems)}`
-          : "";
-        metaSummary.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}${stemSuffix}`;
+        metaSummary.textContent = `${muted ? "Mute" : vol + "%"} · ${signedLat}`;
         meta.appendChild(metaSummary);
         const chev = document.createElement("span");
         chev.className = "device-chevron";
@@ -4341,40 +3925,6 @@
           nudgeRow.appendChild(nb);
         });
         body.appendChild(nudgeRow);
-
-        // Multi-select Stem Selector pill row (shown when stems are ready for active track)
-        if (activeHasStems()) {
-          const stemLabel = document.createElement("div");
-          stemLabel.className = "device-drawer-label";
-          const curStems = normalizeStemsList(d.stems, d.stem);
-          stemLabel.textContent = `Instrument Stems (${formatStemsLabel(curStems)})`;
-          body.appendChild(stemLabel);
-
-          const stemRow = document.createElement("div");
-          stemRow.className = "device-stem-row";
-          STEM_OPTIONS.forEach((opt) => {
-            const sb = document.createElement("button");
-            sb.type = "button";
-            const isActive = curStems.includes(opt.key);
-            sb.className = "filter-chip" + (isActive ? " active" : "");
-            sb.setAttribute("aria-pressed", isActive ? "true" : "false");
-            sb.textContent = opt.label;
-            sb.addEventListener("click", () => {
-              const nextStems = toggleStemInList(curStems, opt.key);
-              if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({
-                  type: "set_device_stem",
-                  target_device_id: d.id,
-                  stems: nextStems,
-                }));
-              } else if (isSelf) {
-                switchActiveStems(nextStems);
-              }
-            });
-            stemRow.appendChild(sb);
-          });
-          body.appendChild(stemRow);
-        }
 
         // Stop / Resume toggle inside drawer
         const stopToggle = document.createElement("button");
@@ -4525,14 +4075,12 @@
     document.addEventListener("click", _silentUnlockOnce, { once: true, passive: true });
 
     function stopCurrentSource() {
-      if (activeSourceNodes.length) {
-        const nodes = activeSourceNodes;
-        activeSourceNodes = [];
-        for (const prev of nodes) {
-          prev.onended = null;
-          try { prev.stop(); } catch (e) {}
-          try { prev.disconnect(); } catch (e) {}
-        }
+      if (sourceNode) {
+        const prev = sourceNode;
+        sourceNode = null;
+        prev.onended = null;
+        try { prev.stop(); } catch (e) {}
+        try { prev.disconnect(); } catch (e) {}
       }
       scheduledStartCtxTime = null;
       isSourcePlaying = false;
@@ -4743,11 +4291,6 @@
 
         activeBuffer = decoded;
         activeBufferUrl = url;
-        pruneStemCacheForTrack(url);
-        stemBufferCache.set(`${url}:full`, decoded);
-        if (!isFullMixStems(myStems) && activeHasStems()) {
-          switchActiveStems(myStems);
-        }
         pendingRawBuffer = null;
         pendingRawUrl = null;
         loadingUrl = null;
@@ -4783,7 +4326,6 @@
       if (!url) {
         clearAutoReadyCountdown();
         stopCurrentSource();
-        pruneStemCacheForTrack(null);
         activeBuffer = null;
         activeBufferUrl = null;
         pendingRawBuffer = null;
@@ -4938,40 +4480,10 @@
             }
             if (typeof self.volume === "number") myVolume = self.volume;
             if (typeof self.muted === "boolean") myMuted = self.muted;
-            if (Array.isArray(self.stems) || typeof self.stem === "string") {
-              const syncedStems = normalizeStemsList(self.stems, self.stem);
-              if (syncedStems.join(",") !== myStems.join(",")) {
-                myStems = syncedStems;
-                renderQuickStemButtons();
-              }
-            }
             applyLocalGain();
           }
           renderDevicesList();
           renderOrbitControls();
-        } else if (msg.type === "device_stems_updated" || msg.type === "device_stem_updated") {
-          const targetId = msg.device_id !== undefined ? msg.device_id : msg.target_device_id;
-          if (targetId === myClientId) {
-            switchActiveStems(normalizeStemsList(msg.stems, msg.stem));
-          }
-          return;
-        } else if (msg.type === "stem_status") {
-          if (roomState && msg.track_url === roomState.track_url) {
-            if (msg.status === "splitting") {
-              stemSplitInFlight = true;
-              stemSplitMessage = msg.message || "Splitting stems...";
-            } else if (msg.status === "ready") {
-              stemSplitInFlight = false;
-              stemSplitMessage = "";
-              activeStems = msg.stems || {};
-              renderDevicesList(true);
-            } else if (msg.status === "error") {
-              stemSplitInFlight = false;
-              stemSplitMessage = msg.message || "Stem split failed.";
-            }
-            updateStemsPanelUI();
-          }
-          return;
         } else if (msg.type === "orbit_updated") {
           applyOrbitState(msg.orbit);
         } else if (msg.type === "pong") {
@@ -5032,19 +4544,6 @@
           }
           if (msg.orbit) {
             applyOrbitState(msg.orbit);
-          }
-          const prevStemsKey = JSON.stringify(activeStems || {});
-          if (msg.stems && typeof msg.stems === "object") {
-            activeStems = msg.stems;
-          } else {
-            activeStems = {};
-          }
-          if (!activeHasStems() && !isFullMixStems(myStems)) {
-            myStems = ["full"];
-          }
-          updateStemsPanelUI();
-          if (JSON.stringify(activeStems || {}) !== prevStemsKey) {
-            renderDevicesList(true);
           }
           updateRoomCounts(msg);
           applyRoomState(msg);
@@ -5167,13 +4666,7 @@
         return;
       }
 
-      let buffersToPlay = getCachedBuffersForStems(state.track_url, myStems);
-      if (!buffersToPlay) {
-        // One or more selected stems are still downloading; load them cleanly and swap in without stalling other devices.
-        switchActiveStems(myStems);
-        buffersToPlay = [activeBuffer];
-      }
-      if (!startSourcesAt(buffersToPlay, startCtxTime, offsetSeconds)) return;
+      if (!startSingleSourceAt(activeBuffer, startCtxTime, offsetSeconds)) return;
       syncNativePlaybackNotification(title, true);
       updatePlaybackUI();
     }
@@ -5317,8 +4810,7 @@
           const currentTrackPosSec = scheduledStartOffsetSec + (nowCtx - scheduledStartCtxTime);
           const liveOffset = Math.max(0, currentTrackPosSec + deltaSec);
           if (liveOffset < activeBuffer.duration) {
-            const buffersToPlay = getCachedBuffersForStems(roomState.track_url, myStems) || [activeBuffer];
-            startSourcesAt(buffersToPlay, nowCtx, liveOffset);
+            startSingleSourceAt(activeBuffer, nowCtx, liveOffset);
           }
         } else {
           // Still inside future 2.5s countdown -> shift scheduled start time directly

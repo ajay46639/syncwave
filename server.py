@@ -1,5 +1,4 @@
 import asyncio
-import importlib.util
 import io
 import json
 import os
@@ -140,39 +139,11 @@ try:
 except OSError:
     MUSIC_DIR = BASE_DIR / "music"
     MUSIC_DIR.mkdir(parents=True, exist_ok=True)
-STEMS_DIR = MUSIC_DIR / "stems"
 FUTURE_START_DELAY_MS = 2500.0
 CLIENT_HEARTBEAT_TIMEOUT_MS = 20000.0
-STEM_NAMES = ("vocals", "drums", "bass", "other")
-VALID_STEMS = ("full",) + STEM_NAMES
-
-
-def normalize_stems(raw_stems=None, fallback_single: Optional[str] = None) -> List[str]:
-    items: List[str] = []
-    if isinstance(raw_stems, (list, tuple, set)):
-        items = [str(s).strip().lower() for s in raw_stems if isinstance(s, str)]
-    elif isinstance(raw_stems, str):
-        items = [raw_stems.strip().lower()]
-    elif isinstance(fallback_single, str):
-        items = [fallback_single.strip().lower()]
-
-    if "full" in items:
-        return ["full"]
-
-    selected = {s for s in items if s in STEM_NAMES}
-    if not selected or len(selected) == len(STEM_NAMES):
-        return ["full"]
-
-    return [s for s in STEM_NAMES if s in selected]
-
-try:
-    HAS_STEM_SPLITTER = importlib.util.find_spec("demucs_onnx") is not None
-except Exception:
-    HAS_STEM_SPLITTER = False
 
 STATIC_DIR.mkdir(exist_ok=True)
 MUSIC_DIR.mkdir(parents=True, exist_ok=True)
-STEMS_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/music", StaticFiles(directory=str(MUSIC_DIR)), name="music")
@@ -314,7 +285,6 @@ class RoomState:
                     "latency_offset_ms": c.get("latency_offset_ms", 0),
                     "volume": c.get("volume", 100),
                     "muted": bool(c.get("muted", False)),
-                    "stems": normalize_stems(c.get("stems")),
                     "ready": bool(self.track_url and c.get("ready_for") == self.track_url),
                 }
             )
@@ -325,13 +295,10 @@ class RoomState:
 
     def to_payload(self, force_sync: bool = False) -> dict:
         ready_count, total_count = self.readiness_counts()
-        stems_map = get_track_stems_map(self.track_name) if self.track_name else {}
         return {
             "type": "state",
             "track_url": self.track_url,
             "track_name": self.track_name,
-            "has_stems": bool(stems_map),
-            "stems": stems_map,
             "is_playing": self.is_playing,
             "anchor_server_ms": self.anchor_server_ms,
             "anchor_position_sec": self.anchor_position_sec,
@@ -347,215 +314,6 @@ class RoomState:
 
 
 state = RoomState()
-active_stem_jobs: set[str] = set()
-
-
-def get_track_stems_map(filename: Optional[str]) -> Dict[str, str]:
-    if not filename:
-        return {}
-    safe_name = os.path.basename(filename)
-    stem_folder_name = Path(safe_name).stem
-    if not stem_folder_name:
-        return {}
-    track_dir = STEMS_DIR / stem_folder_name
-    if not track_dir.is_dir():
-        return {}
-    found: Dict[str, str] = {}
-    for stem in STEM_NAMES:
-        for ext in (".m4a", ".wav", ".mp3"):
-            candidate = track_dir / f"{stem}{ext}"
-            if candidate.is_file():
-                found[stem] = f"/music/stems/{stem_folder_name}/{candidate.name}"
-                break
-    return found if len(found) == len(STEM_NAMES) else {}
-
-
-def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs") -> Dict[str, str]:
-    if not HAS_STEM_SPLITTER:
-        raise RuntimeError("demucs-onnx is not installed. Run setup_stems.bat on your laptop host.")
-
-    import gc
-    import numpy as np
-    import onnxruntime as ort
-    from demucs_onnx._audio import load_audio, resample_to_native, write_wav
-    from demucs_onnx._hub import MODEL_REGISTRY, download_single_model
-    from demucs_onnx.inference import N_CHANNELS, N_SAMPLES, SAMPLE_RATE, _make_transition_window
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    stem_folder_name = input_path.stem
-    tmp_dir = output_dir / "_tmp"
-    if tmp_dir.exists():
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-
-    has_ffmpeg = shutil.which("ffmpeg") is not None
-
-    # Always use the lighter single-file htdemucs model (never the 4-model htdemucs_ft bag)
-    # to keep memory usage strictly under 2-3 GB on 8 GB laptops.
-    target_model = "htdemucs"
-    model_sources = MODEL_REGISTRY[target_model].sources
-
-    session = None
-    mix = None
-    out = None
-    weight = None
-    window = None
-    chunk = None
-    x = None
-    raw_stems = None
-    audio_out = None
-    tmp_wav_input: Optional[Path] = None
-
-    try:
-        print(f"[stems] Loading {target_model} for {input_path.name}...", flush=True)
-        try:
-            model_path = download_single_model(target_model, precision="fp16weights")
-        except Exception:
-            model_path = download_single_model(target_model, precision="fp32")
-
-        sess_options = ort.SessionOptions()
-        sess_options.enable_cpu_mem_arena = False
-        sess_options.enable_mem_pattern = False
-        sess_options.intra_op_num_threads = max(1, min(2, (os.cpu_count() or 2) // 2))
-        sess_options.inter_op_num_threads = 1
-        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
-
-        session = ort.InferenceSession(
-            str(model_path),
-            sess_options=sess_options,
-            providers=["CPUExecutionProvider"],
-        )
-
-        # Decode input strictly as float32 stereo at the model's 44.1 kHz sample rate.
-        try:
-            mix, native_sr = load_audio(input_path, target_sr=SAMPLE_RATE)
-        except Exception:
-            if not has_ffmpeg:
-                raise
-            tmp_wav_input = tmp_dir / "_input_44k.wav"
-            dec = subprocess.run(
-                [
-                    "ffmpeg", "-y", "-i", str(input_path),
-                    "-ac", "2", "-ar", str(SAMPLE_RATE),
-                    "-c:a", "pcm_f32le", str(tmp_wav_input),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if dec.returncode != 0 or not tmp_wav_input.is_file():
-                err = (dec.stderr or dec.stdout or "ffmpeg decode failed").strip()
-                raise RuntimeError(f"Could not decode audio for stem splitting: {err[-240:]}")
-            mix, native_sr = load_audio(tmp_wav_input, target_sr=SAMPLE_RATE)
-
-        mix = np.ascontiguousarray(mix, dtype=np.float32)
-        if mix.ndim != 2 or mix.shape[0] != N_CHANNELS:
-            raise RuntimeError(f"Expected stereo audio (2, samples), got shape {mix.shape}")
-
-        # Chunked overlap-add inference: one fixed 7.8s (343980-sample) float32 segment at a time.
-        total_len = mix.shape[1]
-        overlap = N_SAMPLES // 4  # ~1.95s overlap with triangular crossfade
-        stride = N_SAMPLES - overlap
-        n_chunks = max(1, (total_len + stride - 1) // stride)
-
-        window = _make_transition_window(N_SAMPLES).astype(np.float32, copy=False)
-        out = {
-            stem: np.zeros((N_CHANNELS, total_len), dtype=np.float32)
-            for stem in STEM_NAMES
-        }
-        weight = np.zeros(total_len, dtype=np.float32)
-
-        t_start = time.perf_counter()
-        print(
-            f"[stems] Running {n_chunks} chunk(s) "
-            f"({total_len / SAMPLE_RATE:.1f}s @ {SAMPLE_RATE} Hz, float32, "
-            f"{sess_options.intra_op_num_threads} thread(s))...",
-            flush=True,
-        )
-
-        for i in range(n_chunks):
-            start = i * stride
-            end = min(start + N_SAMPLES, total_len)
-            chunk_len = end - start
-            chunk = mix[:, start:end]
-            if chunk_len < N_SAMPLES:
-                chunk = np.pad(
-                    chunk,
-                    ((0, 0), (0, N_SAMPLES - chunk_len)),
-                    mode="constant",
-                )
-            x = np.ascontiguousarray(chunk[np.newaxis, ...], dtype=np.float32)
-            w = window[:chunk_len]
-
-            print(f"[stems] Chunk {i + 1}/{n_chunks} running...", flush=True)
-            raw_stems = session.run(["stems"], {"mix": x})[0][0]
-            for stem in STEM_NAMES:
-                row = model_sources.index(stem)
-                out[stem][:, start:end] += np.asarray(raw_stems[row, :, :chunk_len], dtype=np.float32) * w
-
-            weight[start:end] += w
-            del chunk, x, raw_stems
-            chunk = None
-            x = None
-            raw_stems = None
-            print(f"[stems] Chunk {i + 1}/{n_chunks} done ({time.perf_counter() - t_start:.1f}s)", flush=True)
-
-        # Release input audio and ONNX session before writing/encoding stems.
-        del mix, window
-        mix = None
-        window = None
-        del session
-        session = None
-        gc.collect()
-
-        np.maximum(weight, np.float32(1e-8), out=weight)
-
-        result_map: Dict[str, str] = {}
-        for stem in STEM_NAMES:
-            stem_arr = out.pop(stem)
-            stem_arr /= weight
-            audio_out = (
-                resample_to_native(stem_arr, SAMPLE_RATE, native_sr)
-                if native_sr != SAMPLE_RATE
-                else stem_arr
-            )
-            audio_out = np.ascontiguousarray(audio_out, dtype=np.float32)
-            if audio_out is not stem_arr:
-                del stem_arr
-
-            wav_path = tmp_dir / f"{stem}.wav"
-            write_wav(wav_path, audio_out, native_sr)
-            del audio_out
-            audio_out = None
-
-            if has_ffmpeg:
-                dest = output_dir / f"{stem}.m4a"
-                conv = subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(wav_path), "-c:a", "aac", "-b:a", "128k", str(dest)],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                if conv.returncode == 0 and dest.is_file():
-                    wav_path.unlink(missing_ok=True)
-                    result_map[stem] = f"/music/stems/{stem_folder_name}/{dest.name}"
-                    continue
-
-            dest_fallback = output_dir / f"{stem}.wav"
-            shutil.move(str(wav_path), str(dest_fallback))
-            result_map[stem] = f"/music/stems/{stem_folder_name}/{dest_fallback.name}"
-
-        print(f"[stems] Saved stems to {output_dir}", flush=True)
-        return result_map
-    finally:
-        try:
-            from demucs_onnx.inference import session_pool
-            session_pool().clear()
-        except Exception:
-            pass
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        del session, mix, out, weight, window, chunk, x, raw_stems, audio_out, tmp_wav_input
-        gc.collect()
 
 
 def list_tracks() -> List[dict]:
@@ -564,7 +322,6 @@ def list_tracks() -> List[dict]:
     for f in sorted(MUSIC_DIR.iterdir()):
         if f.is_file() and f.suffix.lower() in allowed:
             st = f.stat()
-            stems_map = get_track_stems_map(f.name)
             tracks.append(
                 {
                     "name": f.name,
@@ -572,16 +329,9 @@ def list_tracks() -> List[dict]:
                     "size_bytes": st.st_size,
                     "modified_ms": int(st.st_mtime * 1000),
                     "source": "host",
-                    "has_stems": bool(stems_map),
-                    "stems": stems_map,
                 }
             )
     return tracks
-
-
-class SplitStemsRequest(BaseModel):
-    filename: str
-    model: str = "htdemucs"
 
 
 class ImportUrlRequest(BaseModel):
@@ -889,79 +639,7 @@ async def get_server_info():
         "name": socket.gethostname(),
         "url": f"http://{local_ip}:{SERVER_PORT}",
         "port": SERVER_PORT,
-        "has_stem_splitter": HAS_STEM_SPLITTER,
     }
-
-
-@app.post("/api/split-stems")
-async def split_stems(payload: SplitStemsRequest):
-    if not HAS_STEM_SPLITTER:
-        raise HTTPException(
-            status_code=400,
-            detail="Stem splitting requires demucs-onnx. Run setup_stems.bat on your laptop host.",
-        )
-
-    safe_name = os.path.basename(payload.filename or "")
-    if not safe_name or safe_name in {".", ".."}:
-        raise HTTPException(status_code=400, detail="Invalid filename.")
-
-    target = (MUSIC_DIR / safe_name).resolve()
-    if target.parent != MUSIC_DIR.resolve() or not target.is_file():
-        raise HTTPException(status_code=404, detail="Track not found on host.")
-
-    track_url = f"/music/{safe_name}"
-    existing = get_track_stems_map(safe_name)
-    if existing:
-        return {"status": "ok", "filename": safe_name, "has_stems": True, "stems": existing}
-
-    if safe_name in active_stem_jobs:
-        return {"status": "splitting", "filename": safe_name, "has_stems": False, "stems": {}}
-
-    active_stem_jobs.add(safe_name)
-    await broadcast(
-        {
-            "type": "stem_status",
-            "filename": safe_name,
-            "track_url": track_url,
-            "status": "splitting",
-            "message": "Splitting stems (Vocals, Drums, Bass, Other)...",
-            "stems": {},
-        }
-    )
-
-    try:
-        output_dir = STEMS_DIR / target.stem
-        stems_map = await asyncio.to_thread(_split_stems_sync, target, output_dir, payload.model or "htdemucs")
-    except Exception as exc:
-        active_stem_jobs.discard(safe_name)
-        await broadcast(
-            {
-                "type": "stem_status",
-                "filename": safe_name,
-                "track_url": track_url,
-                "status": "error",
-                "message": str(exc),
-                "stems": {},
-            }
-        )
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    active_stem_jobs.discard(safe_name)
-    await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
-    await broadcast(
-        {
-            "type": "stem_status",
-            "filename": safe_name,
-            "track_url": track_url,
-            "status": "ready",
-            "message": "Stems ready!",
-            "stems": stems_map,
-        }
-    )
-    if state.track_url == track_url:
-        await broadcast(state.to_payload())
-
-    return {"status": "ok", "filename": safe_name, "has_stems": True, "stems": stems_map}
 
 
 @app.get("/api/qr")
@@ -1093,7 +771,6 @@ async def websocket_endpoint(ws: WebSocket):
         "latency_offset_ms": 0,
         "volume": 100,
         "muted": False,
-        "stems": ["full"],
     }
     await ws.send_text(
         json.dumps(
@@ -1223,34 +900,6 @@ async def websocket_endpoint(ws: WebSocket):
                                 break
                         if updated:
                             await broadcast(state.to_sync_summary_payload())
-
-            elif msg_type == "set_device_stem":
-                raw_stems = msg.get("stems")
-                raw_single = msg.get("stem")
-                if raw_stems is None and raw_single is None:
-                    continue
-                normalized_stems = normalize_stems(raw_stems, raw_single)
-                target_id = msg.get("target_device_id")
-                target_client = None
-                if target_id is None:
-                    target_client = state.clients.get(ws)
-                else:
-                    try:
-                        tid = int(target_id)
-                    except (TypeError, ValueError):
-                        tid = None
-                    if tid is not None:
-                        target_client = next((c for c in state.clients.values() if c["id"] == tid), None)
-                if target_client is not None:
-                    target_client["stems"] = normalized_stems
-                    await broadcast(
-                        {
-                            "type": "device_stems_updated",
-                            "device_id": target_client["id"],
-                            "stems": normalized_stems,
-                        }
-                    )
-                    await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "set_device_name":
                 raw_name = msg.get("name", "")
