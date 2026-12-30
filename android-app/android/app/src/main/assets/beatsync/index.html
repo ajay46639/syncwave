@@ -3102,7 +3102,7 @@
       if (audioCtx && !analyserNode) {
         try {
           analyserNode = audioCtx.createAnalyser();
-          analyserNode.fftSize = 128;
+          analyserNode.fftSize = 256;
           analyserNode.smoothingTimeConstant = 0.78;
           analyserFreqData = new Uint8Array(analyserNode.frequencyBinCount);
         } catch (e) {
@@ -3125,13 +3125,21 @@
     let orbitLastFrameMs = 0;
     let orbitRotY = 0;
     let orbitRotX = 0.28;
-    let orbitEnergy = 0;
+    let orbitRingPhase = 0;
+    let orbitBass = 0;
+    let orbitMid = 0;
+    let orbitHigh = 0;
+    let orbitBassAvg = 0.22;
+    let orbitLastShockMs = 0;
     let orbitSphereOffsetX = 0; // normalized offset relative to roomR
     let orbitSphereOffsetY = 0;
+    const orbitShockwaves = [];
+    const orbitTrail = []; // up to 12 tiny fading comet-tail dots
+    let orbitTrailAccum = 0;
 
-    // Precompute 108 Fibonacci-lattice points on the unit sphere (cheap 60fps 3D projection)
+    // Precompute 240 Fibonacci-lattice micro-dots on the unit sphere (lightweight Canvas 2D 60fps)
     const ORBIT_SPHERE_POINTS = (() => {
-      const count = 108;
+      const count = 240;
       const goldenAngle = Math.PI * (3 - Math.sqrt(5));
       const pts = [];
       for (let i = 0; i < count; i++) {
@@ -3142,10 +3150,17 @@
           x: Math.cos(phi) * ringR,
           y,
           z: Math.sin(phi) * ringR,
+          angle: Math.atan2(y, Math.cos(phi) * ringR) + phi * 0.35,
         });
       }
       return pts;
     })();
+
+    const ORBIT_PLATE_RINGS = [
+      { count: 28, radiusScale: 1.24, maxBumpScale: 0.24, speed: 0.28, binStart: 0, binEnd: 18 },
+      { count: 40, radiusScale: 1.5, maxBumpScale: 0.28, speed: -0.19, binStart: 4, binEnd: 40 },
+      { count: 52, radiusScale: 1.76, maxBumpScale: 0.3, speed: 0.12, binStart: 12, binEnd: 78 },
+    ];
 
     const orbitStatusPillEl = document.getElementById("orbitStatusPill");
     const orbitToggleBtn = document.getElementById("orbitToggleBtn");
@@ -3183,51 +3198,79 @@
       return 0.03 + 0.97 * Math.pow(Math.max(0, Math.cos(dist / 2)), 2);
     }
 
+    function hexToRgbTuple(hex) {
+      const raw = String(hex || "").trim().replace("#", "");
+      const norm = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+      if (norm.length !== 6) return [56, 189, 248];
+      return [
+        parseInt(norm.slice(0, 2), 16),
+        parseInt(norm.slice(2, 4), 16),
+        parseInt(norm.slice(4, 6), 16),
+      ];
+    }
+
     function hexToRgba(colorStr, alpha) {
       const raw = String(colorStr || "").trim();
       if (raw.startsWith("#")) {
-        let hex = raw.slice(1);
-        if (hex.length === 3) hex = hex.split("").map((c) => c + c).join("");
-        if (hex.length === 6) {
-          const r = parseInt(hex.slice(0, 2), 16);
-          const g = parseInt(hex.slice(2, 4), 16);
-          const b = parseInt(hex.slice(4, 6), 16);
-          return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-        }
+        const [r, g, b] = hexToRgbTuple(raw);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
       }
       const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
       if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
       return `rgba(56, 189, 248, ${alpha})`;
     }
 
-    function sampleAudioEnergy(timeSec) {
-      let target = 0;
+    function lerpRgbRgba(rgbA, rgbB, t, alpha) {
+      const k = Math.max(0, Math.min(1, t));
+      const r = Math.round(rgbA[0] + (rgbB[0] - rgbA[0]) * k);
+      const g = Math.round(rgbA[1] + (rgbB[1] - rgbA[1]) * k);
+      const b = Math.round(rgbA[2] + (rgbB[2] - rgbA[2]) * k);
+      return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+    }
+
+    function bandAverage(arr, startBin, endBin) {
+      const lo = Math.max(0, startBin);
+      const hi = Math.min(arr.length - 1, endBin);
+      if (hi < lo) return 0;
+      let sum = 0;
+      for (let i = lo; i <= hi; i++) sum += arr[i];
+      return sum / ((hi - lo + 1) * 255);
+    }
+
+    function sampleAudioBands(timeSec) {
+      let targetBass = 0;
+      let targetMid = 0;
+      let targetHigh = 0;
       const playingNow = Boolean(
         isSourcePlaying && !localStopped && analyserNode && analyserFreqData &&
         audioCtx && audioCtx.state === "running"
       );
+
       if (playingNow) {
         try {
           analyserNode.getByteFrequencyData(analyserFreqData);
-          const len = analyserFreqData.length;
-          const bassBins = Math.min(10, len);
-          let bassSum = 0;
-          for (let i = 0; i < bassBins; i++) bassSum += analyserFreqData[i];
-          let allSum = 0;
-          for (let i = 0; i < len; i++) allSum += analyserFreqData[i];
-          const bass = bassBins > 0 ? bassSum / (bassBins * 255) : 0;
-          const overall = len > 0 ? allSum / (len * 255) : 0;
-          target = Math.min(1, bass * 0.72 + overall * 0.45);
+          targetBass = bandAverage(analyserFreqData, 0, 5);
+          targetMid = bandAverage(analyserFreqData, 6, 28);
+          targetHigh = bandAverage(analyserFreqData, 29, 80);
         } catch (e) {
-          target = 0;
+          targetBass = 0;
+          targetMid = 0;
+          targetHigh = 0;
         }
       }
-      // Gentle ambient breathing fallback when paused, idle, or silent
-      if (target < 0.015) {
-        target = 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(timeSec * 1.6));
+
+      // Gentle sine-wave ambient breathing fallback when idle, paused, or silent
+      if (!playingNow || (targetBass + targetMid + targetHigh) < 0.025) {
+        targetBass = 0.09 + 0.07 * (0.5 + 0.5 * Math.sin(timeSec * 1.8));
+        targetMid = 0.07 + 0.05 * (0.5 + 0.5 * Math.sin(timeSec * 2.3 + 1.1));
+        targetHigh = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(timeSec * 3.1 + 2.2));
       }
-      orbitEnergy += (target - orbitEnergy) * (playingNow ? 0.26 : 0.08);
-      return orbitEnergy;
+
+      const rate = playingNow ? 0.34 : 0.1;
+      orbitBass += (targetBass - orbitBass) * rate;
+      orbitMid += (targetMid - orbitMid) * rate;
+      orbitHigh += (targetHigh - orbitHigh) * rate;
+      return { playingNow, bass: orbitBass, mid: orbitMid, high: orbitHigh };
     }
 
     function renderOrbitRadar(theta = 0, nowMs = performance.now()) {
@@ -3248,19 +3291,26 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
 
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
       const cs = getComputedStyle(document.documentElement);
-      const accent = cs.getPropertyValue("--accent").trim() || "#0369a1";
-      const green = cs.getPropertyValue("--green").trim() || "#047857";
+      const accent = cs.getPropertyValue("--accent").trim() || (isDark ? "#38bdf8" : "#0369a1");
+      const green = cs.getPropertyValue("--green").trim() || (isDark ? "#10b981" : "#047857");
       const greenText = cs.getPropertyValue("--green-text").trim() || "#ffffff";
-      const panel = cs.getPropertyValue("--panel").trim() || "#ffffff";
-      const border = cs.getPropertyValue("--panel-border").trim() || "#d7dde6";
-      const text = cs.getPropertyValue("--text").trim() || "#0f172a";
-      const muted = cs.getPropertyValue("--muted").trim() || "#475569";
+      const panel = cs.getPropertyValue("--panel").trim() || (isDark ? "#121926" : "#ffffff");
+      const border = cs.getPropertyValue("--panel-border").trim() || (isDark ? "#263349" : "#d7dde6");
+      const text = cs.getPropertyValue("--text").trim() || (isDark ? "#f1f5f9" : "#0f172a");
+      const muted = cs.getPropertyValue("--muted").trim() || (isDark ? "#94a3b8" : "#475569");
+
+      // Theme-specific micro-dot color transition (base -> emerald on bass peaks)
+      const baseCoreRgb = isDark ? [56, 189, 248] : [79, 70, 229];     // #38bdf8 (dark) / #4f46e5 (light)
+      const peakCoreRgb = isDark ? [16, 185, 129] : [5, 150, 105];     // #10b981 (dark) / #059669 (light)
 
       const dt = orbitLastFrameMs > 0 ? Math.min(0.08, (nowMs - orbitLastFrameMs) / 1000) : 0.016;
+      const frameScale = dt * 60;
       orbitLastFrameMs = nowMs;
       const timeSec = nowMs / 1000;
-      const energy = sampleAudioEnergy(timeSec);
+      const { playingNow, bass, mid, high } = sampleAudioBands(timeSec);
+      const bassPeak = Math.max(0, Math.min(1, bass * 1.15));
 
       const order = Array.isArray(orbitState.order) ? orbitState.order : [];
       const n = order.length;
@@ -3269,37 +3319,63 @@
 
       const cx = size / 2;
       const cy = size / 2;
-      const roomR = size * 0.35; // generous padding so labels never clip at edge
-      const innerPathR = roomR * 0.6;
+      const roomR = size * 0.35; // generous padding so perimeter badges never clip
+      const innerPathR = roomR * 0.56;
 
-      // Smoothly rotate 3D dot sphere (faster & livelier when music plays)
-      const isPlayingLive = Boolean(isSourcePlaying && !localStopped);
-      const spinSpeed = isPlayingLive ? (0.48 + energy * 0.95) : 0.24;
-      orbitRotY += dt * spinSpeed;
-      orbitRotX = 0.28 + Math.sin(timeSec * 0.45) * 0.14;
+      // Smoothly rotate sphere & concentric counter-rotating dotted plates
+      orbitRotY += dt * (playingNow ? (0.45 + bass * 0.85 + mid * 0.45) : 0.22);
+      orbitRotX = 0.26 + Math.sin(timeSec * 0.5) * 0.14 + mid * 0.08;
+      orbitRingPhase += dt * (playingNow ? (1.0 + bass * 0.6) : 0.45);
 
-      // Smoothly glide sphere between center (OFF) and inner orbit path near active device (ON)
-      const targetOffX = active ? (0.6 * Math.sin(theta)) : 0;
-      const targetOffY = active ? (-0.6 * Math.cos(theta)) : 0;
-      const followRate = 1 - Math.exp(-dt * 8.5);
+      // Glide sphere between center (OFF) and inner orbit path near active device (ON)
+      const targetOffX = active ? (0.56 * Math.sin(theta)) : 0;
+      const targetOffY = active ? (-0.56 * Math.cos(theta)) : 0;
+      const followRate = 1 - Math.exp(-dt * 9.0);
       orbitSphereOffsetX += (targetOffX - orbitSphereOffsetX) * followRate;
       orbitSphereOffsetY += (targetOffY - orbitSphereOffsetY) * followRate;
 
       const sphereX = cx + orbitSphereOffsetX * roomR;
       const sphereY = cy + orbitSphereOffsetY * roomR;
-      const primaryColor = active ? green : accent;
 
-      // 1. Subtle outer room ring + inner orbit guide
+      const baseSphereR = size * (active ? 0.105 : 0.14);
+      const spherePulseR = baseSphereR * (1 + bass * (playingNow ? 0.28 : 0.12));
+
+      // Update fading comet tail (~12 trailing dots) while orbiting
+      if (active) {
+        orbitTrailAccum += dt;
+        if (orbitTrailAccum >= 0.032) {
+          orbitTrailAccum = 0;
+          orbitTrail.unshift({ x: sphereX, y: sphereY });
+          if (orbitTrail.length > 12) orbitTrail.pop();
+        }
+      } else if (orbitTrail.length) {
+        orbitTrail.length = 0;
+      }
+
+      // Update beat-detection shockwave pool (~220ms cooldown)
+      orbitBassAvg += (bass - orbitBassAvg) * 0.08;
+      if (playingNow && bass > Math.max(0.42, orbitBassAvg + 0.14) && (nowMs - orbitLastShockMs) >= 220) {
+        orbitLastShockMs = nowMs;
+        orbitShockwaves.push({
+          x: sphereX,
+          y: sphereY,
+          r: baseSphereR * 0.95,
+          alpha: 0.72,
+          mix: Math.min(1, bass * 1.15),
+        });
+        if (orbitShockwaves.length > 6) orbitShockwaves.shift();
+      }
+
+      // 1. Subtle outer room ring + 12 radial ticks + inner guide path
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, roomR, 0, Math.PI * 2);
       ctx.strokeStyle = border;
-      ctx.lineWidth = 1.75;
-      ctx.setLineDash([5, 6]);
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 12 subtle radial perimeter ticks
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const innerT = roomR - (i % 3 === 0 ? 7 : 4);
@@ -3313,115 +3389,161 @@
       }
 
       if (active) {
-        // Subtle inner guide path
         ctx.beginPath();
         ctx.arc(cx, cy, innerPathR, 0, Math.PI * 2);
         ctx.strokeStyle = hexToRgba(green, 0.14);
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.1;
         ctx.stroke();
 
-        // Faint glowing arc trail behind the orbiting sphere
-        const trailSpan = 1.3;
-        const dirSign = orbitState.direction === "ccw" ? -1 : 1;
-        const trailSteps = 18;
-        for (let s = 0; s < trailSteps; s++) {
-          const frac0 = s / trailSteps;
-          const frac1 = (s + 1) / trailSteps;
-          const a0 = theta - dirSign * trailSpan * (1 - frac0) - Math.PI / 2;
-          const a1 = theta - dirSign * trailSpan * (1 - frac1) - Math.PI / 2;
-          ctx.beginPath();
-          ctx.arc(cx, cy, innerPathR, a0, a1, dirSign < 0);
-          ctx.strokeStyle = hexToRgba(green, frac1 * (0.28 + energy * 0.22));
-          ctx.lineWidth = 1.5 + frac1 * 3.5;
-          ctx.lineCap = "round";
-          ctx.stroke();
-        }
-
-        // Faint glowing radial tether from room center to the orbiting sphere
-        const beamGrad = ctx.createLinearGradient(cx, cy, sphereX, sphereY);
-        beamGrad.addColorStop(0, hexToRgba(green, 0.04));
-        beamGrad.addColorStop(1, hexToRgba(green, 0.34 + energy * 0.2));
+        // Subtle anchor dot at room center
         ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(sphereX, sphereY);
-        ctx.strokeStyle = beamGrad;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        // Soft anchor dot at room center
-        ctx.beginPath();
-        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
-        ctx.fillStyle = hexToRgba(muted, 0.35);
+        ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(muted, 0.32);
         ctx.fill();
       }
       ctx.restore();
 
-      // 2. Soft energy links from orbiting sphere to active devices
+      // 2. Comet tail of ~12 tiny fading dots along the orbital path
+      if (active && orbitTrail.length > 1) {
+        for (let i = orbitTrail.length - 1; i >= 1; i--) {
+          const pt = orbitTrail[i];
+          const frac = 1 - i / orbitTrail.length;
+          const tr = 1.1 + frac * (2.6 + bass * 1.4);
+          const ta = frac * (0.42 + bass * 0.25);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, tr, 0, Math.PI * 2);
+          ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, frac * bassPeak + 0.3, ta);
+          ctx.fill();
+        }
+      }
+
+      // 3. Crisp subtle glowing tether line from core to active device node
       if (active) {
         order.forEach((sid, idx) => {
           const strength = computeOrbitMultiplierForDevice(sid, theta);
-          if (strength < 0.38) return;
+          if (strength < 0.4) return;
           const angle = (idx / n) * Math.PI * 2;
           const dx = cx + roomR * Math.sin(angle);
           const dy = cy - roomR * Math.cos(angle);
-          const linkAlpha = (strength - 0.35) * (0.45 + energy * 0.35);
+          const tGrad = ctx.createLinearGradient(sphereX, sphereY, dx, dy);
+          tGrad.addColorStop(0, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak, Math.min(0.65, (strength - 0.35) * 0.85)));
+          tGrad.addColorStop(1, hexToRgba(green, Math.min(0.7, strength * 0.6)));
           ctx.beginPath();
           ctx.moveTo(sphereX, sphereY);
           ctx.lineTo(dx, dy);
-          ctx.strokeStyle = hexToRgba(green, Math.min(0.55, linkAlpha));
-          ctx.lineWidth = 1.2 + strength * 1.4;
+          ctx.strokeStyle = tGrad;
+          ctx.lineWidth = 1.1 + strength * 1.5;
           ctx.stroke();
         });
       }
 
-      // 3. Soft glowing aura under the 3D dot sphere
-      const baseSphereR = size * (active ? 0.135 : 0.185);
-      const pulseR = baseSphereR * (1 + energy * (isPlayingLive ? 0.24 : 0.12));
-      const auraR = pulseR * 1.75;
-      const aura = ctx.createRadialGradient(sphereX, sphereY, pulseR * 0.15, sphereX, sphereY, auraR);
-      aura.addColorStop(0, hexToRgba(primaryColor, 0.22 + energy * 0.2));
-      aura.addColorStop(0.55, hexToRgba(primaryColor, 0.08 + energy * 0.08));
-      aura.addColorStop(1, hexToRgba(primaryColor, 0));
+      // 4. Expanding bass-hit shockwave ripples
+      for (let i = orbitShockwaves.length - 1; i >= 0; i--) {
+        const sw = orbitShockwaves[i];
+        sw.r += 2.8 * frameScale;
+        sw.alpha -= 0.022 * frameScale;
+        if (sw.alpha <= 0.01) {
+          orbitShockwaves.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.strokeStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, sw.mix, sw.alpha);
+        ctx.lineWidth = 1.2 + sw.alpha * 1.6;
+        ctx.stroke();
+      }
+
+      // 5. Soft glowing radial aura behind the core
+      const auraR = baseSphereR * (2.25 + bass * 0.7);
+      const aura = ctx.createRadialGradient(sphereX, sphereY, baseSphereR * 0.1, sphereX, sphereY, auraR);
+      aura.addColorStop(0, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak, 0.22 + bass * 0.22));
+      aura.addColorStop(0.55, lerpRgbRgba(baseCoreRgb, peakCoreRgb, bassPeak * 0.65, 0.07 + mid * 0.07));
+      aura.addColorStop(1, lerpRgbRgba(baseCoreRgb, peakCoreRgb, 0, 0));
       ctx.beginPath();
       ctx.arc(sphereX, sphereY, auraR, 0, Math.PI * 2);
       ctx.fillStyle = aura;
       ctx.fill();
 
-      // 4. Audio-reactive 3D Fibonacci-lattice dot sphere (projected back-to-front)
+      // 6. Three concentric counter-rotating dotted circular plate / FFT equalizer rings (28, 40, 52 dots)
+      const hasBins = Boolean(playingNow && analyserFreqData && analyserFreqData.length >= 80);
+      ORBIT_PLATE_RINGS.forEach((ring, rIdx) => {
+        const baseR = baseSphereR * (ring.radiusScale + bass * 0.18);
+        const maxBump = baseSphereR * ring.maxBumpScale;
+        const rot = orbitRingPhase * ring.speed;
+        const binSpan = ring.binEnd - ring.binStart;
+
+        for (let i = 0; i < ring.count; i++) {
+          const frac = i / ring.count;
+          const ang = frac * Math.PI * 2 + rot;
+          // Mirror around ring for symmetric 360° vinyl/radar equalizer feel
+          const mirrorFrac = frac <= 0.5 ? frac * 2 : (1 - frac) * 2;
+          let freqVal = 0;
+          if (hasBins) {
+            const binIdx = Math.min(analyserFreqData.length - 1, ring.binStart + Math.floor(mirrorFrac * binSpan));
+            freqVal = analyserFreqData[binIdx] / 255;
+          } else {
+            freqVal = 0.12 + 0.1 * Math.sin(ang * 4 + timeSec * (2.2 - rIdx * 0.4));
+          }
+
+          const rr = baseR + freqVal * maxBump;
+          const px = sphereX + rr * Math.cos(ang);
+          const py = sphereY + rr * Math.sin(ang);
+
+          // High-band crisp sparkle/brightness flicker on outer rings
+          const sparkle = rIdx >= 1 ? (high * (0.4 + 0.6 * Math.abs(Math.sin(i * 12.9898 + timeSec * 14)))) : high * 0.25;
+          const dotR = (0.95 + rIdx * 0.08) + freqVal * 1.15 + sparkle * 0.65;
+          const colorMix = Math.min(1, bassPeak * (0.4 + freqVal * 0.6));
+          const alpha = Math.min(1, 0.28 + freqVal * 0.52 + sparkle * 0.36);
+
+          ctx.beginPath();
+          ctx.arc(px, py, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, colorMix, alpha);
+          ctx.fill();
+        }
+      });
+
+      // 7. Dense 240-dot 3D Fibonacci-lattice core with surface wave/ripple & bass blast displacement
       const cosY = Math.cos(orbitRotY);
       const sinY = Math.sin(orbitRotY);
       const cosX = Math.cos(orbitRotX);
       const sinX = Math.sin(orbitRotX);
-      const fov = 2.85;
+      const fov = 2.8;
       const projected = [];
 
       for (let i = 0; i < ORBIT_SPHERE_POINTS.length; i++) {
         const p = ORBIT_SPHERE_POINTS[i];
-        // Rotate Y then X
-        const x1 = p.x * cosY + p.z * sinY;
-        const z1 = -p.x * sinY + p.z * cosY;
-        const y2 = p.y * cosX - z1 * sinX;
-        const z2 = p.y * sinX + z1 * cosX;
+        const wave = Math.sin(p.angle * 3.0 + timeSec * 4.2) * mid * 0.24 + bass * 0.45;
+        const radScale = 1 + wave * (playingNow ? 1.0 : 0.45);
+
+        const rx = p.x * radScale;
+        const ry = p.y * radScale;
+        const rz = p.z * radScale;
+
+        const x1 = rx * cosY + rz * sinY;
+        const z1 = -rx * sinY + rz * cosY;
+        const y2 = ry * cosX - z1 * sinX;
+        const z2 = ry * sinX + z1 * cosX;
 
         const persp = fov / (fov + z2);
-        const sx = sphereX + x1 * pulseR * persp;
-        const sy = sphereY + y2 * pulseR * persp;
-        const depthNorm = (1 - z2) * 0.5; // 0 = back, 1 = front
-        projected.push({ sx, sy, z: z2, depth: depthNorm, persp });
+        const sx = sphereX + x1 * spherePulseR * persp;
+        const sy = sphereY + y2 * spherePulseR * persp;
+        const depth = Math.max(0, Math.min(1, (1 - z2) * 0.5));
+        projected.push({ sx, sy, z: z2, depth, persp, wave });
       }
       projected.sort((a, b) => b.z - a.z);
 
       for (let i = 0; i < projected.length; i++) {
         const q = projected[i];
-        const dotR = (active ? 1.05 : 1.25) + q.depth * (1.25 + energy * 0.9) * q.persp;
-        const alpha = 0.16 + q.depth * (0.64 + energy * 0.25);
+        const dotR = Math.max(0.9, Math.min(2.4, (1.0 + q.depth * 1.15 + Math.max(0, q.wave) * 0.45) * (0.85 + q.persp * 0.15)));
+        const alpha = Math.min(1, 0.2 + q.depth * (0.64 + bass * 0.22));
+        const mix = Math.min(1, bassPeak * (0.55 + q.depth * 0.45));
         ctx.beginPath();
         ctx.arc(q.sx, q.sy, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = hexToRgba(primaryColor, Math.min(1, alpha));
+        ctx.fillStyle = lerpRgbRgba(baseCoreRgb, peakCoreRgb, mix, alpha);
         ctx.fill();
       }
 
-      // 5. Device nodes & non-clipping perimeter labels
+      // 8. Device nodes & non-clipping perimeter badges synced to GainNode weight
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       order.forEach((sid, idx) => {
@@ -3437,11 +3559,17 @@
         const isHot = active && strength > 0.55;
         const nodeR = (size >= 360 ? 13.5 : 12) + (active ? strength * 4.5 : 0);
 
-        // Glow ring when sound passes through this device
-        if (active && strength > 0.45) {
+        // Outer ring pulsed in exact sync with GainNode weight + bass
+        if (active && strength > 0.25) {
           ctx.beginPath();
-          ctx.arc(x, y, nodeR + 6 + energy * 5, 0, Math.PI * 2);
-          ctx.fillStyle = hexToRgba(green, (strength - 0.4) * (0.3 + energy * 0.2));
+          ctx.arc(x, y, nodeR + 3 + strength * 6 + bass * 5, 0, Math.PI * 2);
+          ctx.strokeStyle = hexToRgba(green, Math.min(0.85, strength * (0.5 + bass * 0.35)));
+          ctx.lineWidth = 1.4 + strength * 1.4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(x, y, nodeR + 4 + strength * 4, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(green, Math.max(0, (strength - 0.3) * (0.26 + bass * 0.16)));
           ctx.fill();
         }
 
@@ -3459,7 +3587,7 @@
         ctx.fillStyle = isHot ? greenText : text;
         ctx.fillText(String(idx + 1), x, y + 0.5);
 
-        // Perimeter label (pushed cleanly outward with edge clamping so nothing ever clips)
+        // Perimeter label (pushed cleanly outward with edge clamping so badges never clip)
         const labelOffset = nodeR + 15;
         let lx = cx + (roomR + labelOffset) * Math.sin(angle);
         let ly = cy - (roomR + labelOffset) * Math.cos(angle);
@@ -3467,14 +3595,13 @@
           lx = x;
           ly = Math.cos(angle) > 0 ? y - nodeR - 14 : y + nodeR + 15;
         }
-        const displayName = shortName;
         ctx.font = `${isSelf ? "700" : "500"} ${size >= 360 ? 11.5 : 10.5}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-        const measured = ctx.measureText(displayName).width;
+        const measured = ctx.measureText(shortName).width;
         const padX = measured / 2 + 6;
         lx = Math.max(padX, Math.min(size - padX, lx));
         ly = Math.max(12, Math.min(size - 12, ly));
         ctx.fillStyle = isSelf ? accent : muted;
-        ctx.fillText(displayName, lx, ly);
+        ctx.fillText(shortName, lx, ly);
       });
     }
 
