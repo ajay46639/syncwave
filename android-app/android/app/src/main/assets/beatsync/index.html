@@ -1559,16 +1559,18 @@
       gap: 12px;
     }
     .orbit-radar-wrap {
-      width: 196px;
-      height: 196px;
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    .orbit-radar-svg {
+    .orbit-radar-canvas {
       width: 100%;
       height: 100%;
-      overflow: visible;
+      display: block;
     }
     .orbit-note {
       font-size: 0.76rem;
@@ -1714,6 +1716,9 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
+      }
+      html:not(.native-app) .orbit-radar-wrap {
+        max-width: 400px;
       }
       html:not(.native-app) #tab-library .track-list {
         display: grid;
@@ -1975,6 +1980,7 @@
               <div>
                 <div id="libraryStorageTotal" class="storage-total">0.00 MB</div>
                 <div id="libraryCount" class="storage-sub">0 songs stored</div>
+                <div id="libraryFolderHint" class="storage-sub" style="margin-top:2px;font-size:0.72rem;opacity:0.85;">Saved in Music/SyncWave</div>
               </div>
               <span id="libraryLikedStat" class="platform-tag">0 liked</span>
             </div>
@@ -2104,7 +2110,7 @@
         </div>
         <div class="orbit-body">
           <div class="orbit-radar-wrap">
-            <svg id="orbitRadarSvg" class="orbit-radar-svg" viewBox="0 0 200 200" aria-label="Room Orbit circular speaker visualizer"></svg>
+            <canvas id="orbitRadarCanvas" class="orbit-radar-canvas" aria-label="Room Orbit circular speaker visualizer"></canvas>
           </div>
           <div id="orbitHintText" class="orbit-note">Arrange 2+ devices in a circle, then tap Start Orbit to sweep sound around the room.</div>
           <div class="orbit-controls-row">
@@ -2869,6 +2875,8 @@
     let ws = null;
     let audioCtx = null;
     let gainNode = null;
+    let analyserNode = null;
+    let analyserFreqData = null;
     let audioUnlocked = false;
     let localStopped = false;
     let myVolume = 100;
@@ -3091,6 +3099,17 @@
         gainNode.gain.value = myMuted ? 0 : myVolume / 100;
         gainNode.connect(audioCtx.destination);
       }
+      if (audioCtx && !analyserNode) {
+        try {
+          analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = 128;
+          analyserNode.smoothingTimeConstant = 0.78;
+          analyserFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+        } catch (e) {
+          analyserNode = null;
+          analyserFreqData = null;
+        }
+      }
       return audioCtx;
     }
 
@@ -3103,10 +3122,35 @@
     };
     let orbitMultiplier = 1.0;
     let orbitRafId = null;
+    let orbitLastFrameMs = 0;
+    let orbitRotY = 0;
+    let orbitRotX = 0.28;
+    let orbitEnergy = 0;
+    let orbitSphereOffsetX = 0; // normalized offset relative to roomR
+    let orbitSphereOffsetY = 0;
+
+    // Precompute 108 Fibonacci-lattice points on the unit sphere (cheap 60fps 3D projection)
+    const ORBIT_SPHERE_POINTS = (() => {
+      const count = 108;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      const pts = [];
+      for (let i = 0; i < count; i++) {
+        const y = 1 - (i / (count - 1)) * 2;
+        const ringR = Math.sqrt(Math.max(0, 1 - y * y));
+        const phi = goldenAngle * i;
+        pts.push({
+          x: Math.cos(phi) * ringR,
+          y,
+          z: Math.sin(phi) * ringR,
+        });
+      }
+      return pts;
+    })();
 
     const orbitStatusPillEl = document.getElementById("orbitStatusPill");
     const orbitToggleBtn = document.getElementById("orbitToggleBtn");
-    const orbitRadarSvg = document.getElementById("orbitRadarSvg");
+    const orbitRadarCanvas = document.getElementById("orbitRadarCanvas");
+    const orbitRadarCtx = orbitRadarCanvas ? orbitRadarCanvas.getContext("2d") : null;
     const orbitHintTextEl = document.getElementById("orbitHintText");
     const orbitDirBtn = document.getElementById("orbitDirBtn");
     const orbitSpeedButtons = document.querySelectorAll(".orbit-speed-btn");
@@ -3139,55 +3183,299 @@
       return 0.03 + 0.97 * Math.pow(Math.max(0, Math.cos(dist / 2)), 2);
     }
 
-    function renderOrbitRadar(theta = 0) {
-      if (!orbitRadarSvg) return;
-      const cx = 100;
-      const cy = 100;
-      const r = 68;
+    function hexToRgba(colorStr, alpha) {
+      const raw = String(colorStr || "").trim();
+      if (raw.startsWith("#")) {
+        let hex = raw.slice(1);
+        if (hex.length === 3) hex = hex.split("").map((c) => c + c).join("");
+        if (hex.length === 6) {
+          const r = parseInt(hex.slice(0, 2), 16);
+          const g = parseInt(hex.slice(2, 4), 16);
+          const b = parseInt(hex.slice(4, 6), 16);
+          return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+      }
+      const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
+      return `rgba(56, 189, 248, ${alpha})`;
+    }
+
+    function sampleAudioEnergy(timeSec) {
+      let target = 0;
+      const playingNow = Boolean(
+        isSourcePlaying && !localStopped && analyserNode && analyserFreqData &&
+        audioCtx && audioCtx.state === "running"
+      );
+      if (playingNow) {
+        try {
+          analyserNode.getByteFrequencyData(analyserFreqData);
+          const len = analyserFreqData.length;
+          const bassBins = Math.min(10, len);
+          let bassSum = 0;
+          for (let i = 0; i < bassBins; i++) bassSum += analyserFreqData[i];
+          let allSum = 0;
+          for (let i = 0; i < len; i++) allSum += analyserFreqData[i];
+          const bass = bassBins > 0 ? bassSum / (bassBins * 255) : 0;
+          const overall = len > 0 ? allSum / (len * 255) : 0;
+          target = Math.min(1, bass * 0.72 + overall * 0.45);
+        } catch (e) {
+          target = 0;
+        }
+      }
+      // Gentle ambient breathing fallback when paused, idle, or silent
+      if (target < 0.015) {
+        target = 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(timeSec * 1.6));
+      }
+      orbitEnergy += (target - orbitEnergy) * (playingNow ? 0.26 : 0.08);
+      return orbitEnergy;
+    }
+
+    function renderOrbitRadar(theta = 0, nowMs = performance.now()) {
+      if (!orbitRadarCanvas || !orbitRadarCtx) return;
+      const rect = orbitRadarCanvas.getBoundingClientRect();
+      const size = Math.max(0, Math.round(rect.width));
+      if (size < 40) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const targetW = Math.round(size * dpr);
+      const targetH = Math.round(size * dpr);
+      if (orbitRadarCanvas.width !== targetW || orbitRadarCanvas.height !== targetH) {
+        orbitRadarCanvas.width = targetW;
+        orbitRadarCanvas.height = targetH;
+      }
+
+      const ctx = orbitRadarCtx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const cs = getComputedStyle(document.documentElement);
+      const accent = cs.getPropertyValue("--accent").trim() || "#0369a1";
+      const green = cs.getPropertyValue("--green").trim() || "#047857";
+      const greenText = cs.getPropertyValue("--green-text").trim() || "#ffffff";
+      const panel = cs.getPropertyValue("--panel").trim() || "#ffffff";
+      const border = cs.getPropertyValue("--panel-border").trim() || "#d7dde6";
+      const text = cs.getPropertyValue("--text").trim() || "#0f172a";
+      const muted = cs.getPropertyValue("--muted").trim() || "#475569";
+
+      const dt = orbitLastFrameMs > 0 ? Math.min(0.08, (nowMs - orbitLastFrameMs) / 1000) : 0.016;
+      orbitLastFrameMs = nowMs;
+      const timeSec = nowMs / 1000;
+      const energy = sampleAudioEnergy(timeSec);
+
       const order = Array.isArray(orbitState.order) ? orbitState.order : [];
       const n = order.length;
       const active = Boolean(orbitState.enabled && n >= 2);
       const byId = new Map(syncedDevices.map((d) => [String(d.id), d]));
 
-      let html = `
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--panel-border)" stroke-width="2" stroke-dasharray="4 4" />
-        <circle cx="${cx}" cy="${cy}" r="18" fill="var(--accent-soft)" />
-        <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">8D</text>
-      `;
+      const cx = size / 2;
+      const cy = size / 2;
+      const roomR = size * 0.35; // generous padding so labels never clip at edge
+      const innerPathR = roomR * 0.6;
 
-      if (active) {
-        const bx = cx + r * Math.sin(theta);
-        const by = cy - r * Math.cos(theta);
-        html += `
-          <line x1="${cx}" y1="${cy}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="var(--green)" stroke-width="2" stroke-opacity="0.55" />
-          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="10" fill="var(--green)" fill-opacity="0.22" />
-          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5" fill="var(--green)" />
-        `;
+      // Smoothly rotate 3D dot sphere (faster & livelier when music plays)
+      const isPlayingLive = Boolean(isSourcePlaying && !localStopped);
+      const spinSpeed = isPlayingLive ? (0.48 + energy * 0.95) : 0.24;
+      orbitRotY += dt * spinSpeed;
+      orbitRotX = 0.28 + Math.sin(timeSec * 0.45) * 0.14;
+
+      // Smoothly glide sphere between center (OFF) and inner orbit path near active device (ON)
+      const targetOffX = active ? (0.6 * Math.sin(theta)) : 0;
+      const targetOffY = active ? (-0.6 * Math.cos(theta)) : 0;
+      const followRate = 1 - Math.exp(-dt * 8.5);
+      orbitSphereOffsetX += (targetOffX - orbitSphereOffsetX) * followRate;
+      orbitSphereOffsetY += (targetOffY - orbitSphereOffsetY) * followRate;
+
+      const sphereX = cx + orbitSphereOffsetX * roomR;
+      const sphereY = cy + orbitSphereOffsetY * roomR;
+      const primaryColor = active ? green : accent;
+
+      // 1. Subtle outer room ring + inner orbit guide
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, roomR, 0, Math.PI * 2);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([5, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 12 subtle radial perimeter ticks
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const innerT = roomR - (i % 3 === 0 ? 7 : 4);
+        const outerT = roomR + (i % 3 === 0 ? 4 : 2);
+        ctx.beginPath();
+        ctx.moveTo(cx + innerT * Math.sin(a), cy - innerT * Math.cos(a));
+        ctx.lineTo(cx + outerT * Math.sin(a), cy - outerT * Math.cos(a));
+        ctx.strokeStyle = hexToRgba(muted, i % 3 === 0 ? 0.42 : 0.2);
+        ctx.lineWidth = i % 3 === 0 ? 1.5 : 1;
+        ctx.stroke();
       }
 
+      if (active) {
+        // Subtle inner guide path
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerPathR, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(green, 0.14);
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+
+        // Faint glowing arc trail behind the orbiting sphere
+        const trailSpan = 1.3;
+        const dirSign = orbitState.direction === "ccw" ? -1 : 1;
+        const trailSteps = 18;
+        for (let s = 0; s < trailSteps; s++) {
+          const frac0 = s / trailSteps;
+          const frac1 = (s + 1) / trailSteps;
+          const a0 = theta - dirSign * trailSpan * (1 - frac0) - Math.PI / 2;
+          const a1 = theta - dirSign * trailSpan * (1 - frac1) - Math.PI / 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, innerPathR, a0, a1, dirSign < 0);
+          ctx.strokeStyle = hexToRgba(green, frac1 * (0.28 + energy * 0.22));
+          ctx.lineWidth = 1.5 + frac1 * 3.5;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+
+        // Faint glowing radial tether from room center to the orbiting sphere
+        const beamGrad = ctx.createLinearGradient(cx, cy, sphereX, sphereY);
+        beamGrad.addColorStop(0, hexToRgba(green, 0.04));
+        beamGrad.addColorStop(1, hexToRgba(green, 0.34 + energy * 0.2));
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(sphereX, sphereY);
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Soft anchor dot at room center
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(muted, 0.35);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 2. Soft energy links from orbiting sphere to active devices
+      if (active) {
+        order.forEach((sid, idx) => {
+          const strength = computeOrbitMultiplierForDevice(sid, theta);
+          if (strength < 0.38) return;
+          const angle = (idx / n) * Math.PI * 2;
+          const dx = cx + roomR * Math.sin(angle);
+          const dy = cy - roomR * Math.cos(angle);
+          const linkAlpha = (strength - 0.35) * (0.45 + energy * 0.35);
+          ctx.beginPath();
+          ctx.moveTo(sphereX, sphereY);
+          ctx.lineTo(dx, dy);
+          ctx.strokeStyle = hexToRgba(green, Math.min(0.55, linkAlpha));
+          ctx.lineWidth = 1.2 + strength * 1.4;
+          ctx.stroke();
+        });
+      }
+
+      // 3. Soft glowing aura under the 3D dot sphere
+      const baseSphereR = size * (active ? 0.135 : 0.185);
+      const pulseR = baseSphereR * (1 + energy * (isPlayingLive ? 0.24 : 0.12));
+      const auraR = pulseR * 1.75;
+      const aura = ctx.createRadialGradient(sphereX, sphereY, pulseR * 0.15, sphereX, sphereY, auraR);
+      aura.addColorStop(0, hexToRgba(primaryColor, 0.22 + energy * 0.2));
+      aura.addColorStop(0.55, hexToRgba(primaryColor, 0.08 + energy * 0.08));
+      aura.addColorStop(1, hexToRgba(primaryColor, 0));
+      ctx.beginPath();
+      ctx.arc(sphereX, sphereY, auraR, 0, Math.PI * 2);
+      ctx.fillStyle = aura;
+      ctx.fill();
+
+      // 4. Audio-reactive 3D Fibonacci-lattice dot sphere (projected back-to-front)
+      const cosY = Math.cos(orbitRotY);
+      const sinY = Math.sin(orbitRotY);
+      const cosX = Math.cos(orbitRotX);
+      const sinX = Math.sin(orbitRotX);
+      const fov = 2.85;
+      const projected = [];
+
+      for (let i = 0; i < ORBIT_SPHERE_POINTS.length; i++) {
+        const p = ORBIT_SPHERE_POINTS[i];
+        // Rotate Y then X
+        const x1 = p.x * cosY + p.z * sinY;
+        const z1 = -p.x * sinY + p.z * cosY;
+        const y2 = p.y * cosX - z1 * sinX;
+        const z2 = p.y * sinX + z1 * cosX;
+
+        const persp = fov / (fov + z2);
+        const sx = sphereX + x1 * pulseR * persp;
+        const sy = sphereY + y2 * pulseR * persp;
+        const depthNorm = (1 - z2) * 0.5; // 0 = back, 1 = front
+        projected.push({ sx, sy, z: z2, depth: depthNorm, persp });
+      }
+      projected.sort((a, b) => b.z - a.z);
+
+      for (let i = 0; i < projected.length; i++) {
+        const q = projected[i];
+        const dotR = (active ? 1.05 : 1.25) + q.depth * (1.25 + energy * 0.9) * q.persp;
+        const alpha = 0.16 + q.depth * (0.64 + energy * 0.25);
+        ctx.beginPath();
+        ctx.arc(q.sx, q.sy, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(primaryColor, Math.min(1, alpha));
+        ctx.fill();
+      }
+
+      // 5. Device nodes & non-clipping perimeter labels
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       order.forEach((sid, idx) => {
         const dev = byId.get(String(sid));
         const label = dev ? dev.label : `Device #${sid}`;
-        const shortName = label.length > 9 ? label.slice(0, 8) + "…" : label;
+        const maxChars = size >= 360 ? 13 : 10;
+        const shortName = label.length > maxChars ? label.slice(0, maxChars - 1) + "…" : label;
         const angle = (idx / Math.max(1, n)) * Math.PI * 2;
-        const x = cx + r * Math.sin(angle);
-        const y = cy - r * Math.cos(angle);
+        const x = cx + roomR * Math.sin(angle);
+        const y = cy - roomR * Math.cos(angle);
         const strength = active ? computeOrbitMultiplierForDevice(sid, theta) : 0.25;
         const isSelf = String(sid) === String(myClientId);
-        const fill = active ? (strength > 0.55 ? "var(--green)" : "var(--panel)") : "var(--panel)";
-        const stroke = isSelf ? "var(--accent)" : (active && strength > 0.55 ? "var(--green)" : "var(--panel-border)");
-        const ly = y < cy ? y - 16 : y + 21;
+        const isHot = active && strength > 0.55;
+        const nodeR = (size >= 360 ? 13.5 : 12) + (active ? strength * 4.5 : 0);
 
-        const numFill = active && strength > 0.55 ? "var(--green-text)" : "var(--text)";
+        // Glow ring when sound passes through this device
+        if (active && strength > 0.45) {
+          ctx.beginPath();
+          ctx.arc(x, y, nodeR + 6 + energy * 5, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(green, (strength - 0.4) * (0.3 + energy * 0.2));
+          ctx.fill();
+        }
 
-        html += `
-          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + strength * 4).toFixed(1)}" fill="${fill}" fill-opacity="${active ? (0.4 + strength * 0.6).toFixed(2) : "1"}" stroke="${stroke}" stroke-width="${isSelf ? 2.5 : 1.5}" />
-          <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${numFill}">${idx + 1}</text>
-          <text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelf ? 700 : 500}" fill="${isSelf ? "var(--accent)" : "var(--muted)"}">${shortName.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
-        `;
+        // Device circle
+        ctx.beginPath();
+        ctx.arc(x, y, nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = isHot ? green : panel;
+        ctx.fill();
+        ctx.lineWidth = isSelf ? 2.6 : 1.7;
+        ctx.strokeStyle = isSelf ? accent : (isHot ? green : border);
+        ctx.stroke();
+
+        // Device index number
+        ctx.font = `700 ${size >= 360 ? 12 : 11}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillStyle = isHot ? greenText : text;
+        ctx.fillText(String(idx + 1), x, y + 0.5);
+
+        // Perimeter label (pushed cleanly outward with edge clamping so nothing ever clips)
+        const labelOffset = nodeR + 15;
+        let lx = cx + (roomR + labelOffset) * Math.sin(angle);
+        let ly = cy - (roomR + labelOffset) * Math.cos(angle);
+        if (Math.abs(Math.sin(angle)) < 0.25) {
+          lx = x;
+          ly = Math.cos(angle) > 0 ? y - nodeR - 14 : y + nodeR + 15;
+        }
+        const displayName = shortName;
+        ctx.font = `${isSelf ? "700" : "500"} ${size >= 360 ? 11.5 : 10.5}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        const measured = ctx.measureText(displayName).width;
+        const padX = measured / 2 + 6;
+        lx = Math.max(padX, Math.min(size - padX, lx));
+        ly = Math.max(12, Math.min(size - 12, ly));
+        ctx.fillStyle = isSelf ? accent : muted;
+        ctx.fillText(displayName, lx, ly);
       });
-
-      orbitRadarSvg.innerHTML = html;
     }
 
     function renderOrbitControls() {
@@ -3263,28 +3551,37 @@
       renderOrbitRadar(active ? computeOrbitBeamAngle() : 0);
     }
 
-    function stopOrbitLoop() {
-      if (orbitRafId !== null) {
-        cancelAnimationFrame(orbitRafId);
-        orbitRafId = null;
+    function ensureOrbitLoopRunning() {
+      if (orbitRafId === null) {
+        orbitLastFrameMs = performance.now();
+        orbitRafId = requestAnimationFrame(runOrbitFrame);
       }
+    }
+
+    function stopOrbitLoop() {
+      // Keep the 3D sphere breathing calmly; only reset gain curve when orbit turns OFF.
       if (orbitMultiplier !== 1.0) {
         orbitMultiplier = 1.0;
         applyLocalGain();
       }
+      ensureOrbitLoopRunning();
     }
 
-    function runOrbitFrame() {
+    function runOrbitFrame(nowMs) {
       const n = (orbitState.order || []).length;
-      if (!orbitState.enabled || n < 2) {
-        stopOrbitLoop();
-        renderOrbitRadar(0);
-        return;
+      const active = Boolean(orbitState.enabled && n >= 2);
+      if (active) {
+        const theta = computeOrbitBeamAngle();
+        orbitMultiplier = computeOrbitMultiplierForDevice(myClientId, theta);
+        applyLocalGain();
+        if (!document.hidden) renderOrbitRadar(theta, nowMs);
+      } else {
+        if (orbitMultiplier !== 1.0) {
+          orbitMultiplier = 1.0;
+          applyLocalGain();
+        }
+        if (!document.hidden) renderOrbitRadar(0, nowMs);
       }
-      const theta = computeOrbitBeamAngle();
-      orbitMultiplier = computeOrbitMultiplierForDevice(myClientId, theta);
-      applyLocalGain();
-      renderOrbitRadar(theta);
       orbitRafId = requestAnimationFrame(runOrbitFrame);
     }
 
@@ -3299,13 +3596,13 @@
       };
       renderOrbitControls();
       if (orbitState.enabled && orbitState.order.length >= 2) {
-        if (orbitRafId === null) {
-          orbitRafId = requestAnimationFrame(runOrbitFrame);
-        }
+        ensureOrbitLoopRunning();
       } else {
         stopOrbitLoop();
       }
     }
+
+    ensureOrbitLoopRunning();
 
     if (orbitToggleBtn) {
       orbitToggleBtn.addEventListener("click", () => {
@@ -3603,6 +3900,10 @@
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
         src.connect(dest);
+        // Parallel tap into AnalyserNode (not connected to destination, so zero gain impact)
+        if (analyserNode) {
+          try { src.connect(analyserNode); } catch (e) {}
+        }
         batch.push(src);
         if (buf.duration > maxDuration) {
           maxDuration = buf.duration;

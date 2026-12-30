@@ -188,16 +188,21 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             Executors.newSingleThreadExecutor().execute(() -> {
+                File jobDir = new File(BeatSyncServer.getTempDownloadDir(getApplicationContext()), "job_" + System.currentTimeMillis());
                 try {
-                    File musicDir = BeatSyncServer.getPermanentMusicDir(getApplicationContext());
-                    File saved = BeatSyncServer.downloadAudioWithYtDlp(getApplicationContext(), musicDir, targetUrl);
+                    File tempFile = BeatSyncServer.downloadAudioWithYtDlp(getApplicationContext(), jobDir, targetUrl);
+                    BeatSyncServer.SavedTrackInfo saved = BeatSyncServer.saveFileToPublicSyncWave(
+                            getApplicationContext(),
+                            tempFile,
+                            tempFile.getName()
+                    );
                     boolean uploaded = false;
-                    String uploadedHostTrackUrl = "/music/" + saved.getName();
+                    String uploadedHostTrackUrl = "/music/" + saved.name;
 
                     if (!hostUrl.isEmpty() && (hostUrl.startsWith("http://") || hostUrl.startsWith("https://"))
                             && !hostUrl.contains("127.0.0.1") && !hostUrl.contains("localhost")) {
                         try {
-                            String resJson = uploadBytesToHost(hostUrl + "/api/upload", saved.getName(), java.nio.file.Files.readAllBytes(saved.toPath()));
+                            String resJson = uploadBytesToHost(hostUrl + "/api/upload", saved.name, java.nio.file.Files.readAllBytes(tempFile.toPath()));
                             uploaded = resJson != null;
                             if (resJson != null) {
                                 JSONObject obj = new JSONObject(resJson);
@@ -209,14 +214,17 @@ public class MainActivity extends BridgeActivity {
                     }
 
                     JSONObject payload = new JSONObject();
-                    payload.put("name", saved.getName());
-                    payload.put("localUrl", "/music/" + saved.getName());
+                    payload.put("name", saved.name);
+                    payload.put("localUrl", "/music/" + saved.name);
                     payload.put("hostUrl", uploadedHostTrackUrl);
+                    payload.put("folder", "Music/SyncWave");
                     payload.put("uploaded", uploaded);
                     notifyJsJson("window.__onPhoneDownloadDone", payload.toString());
                 } catch (Exception e) {
                     Log.e(TAG, "downloadToPhoneAsync failed", e);
                     notifyJs("window.__onPhoneDownloadError", e.getMessage() != null ? e.getMessage() : "Download failed.");
+                } finally {
+                    BeatSyncServer.deleteRecursively(jobDir);
                 }
             });
         }
