@@ -26,11 +26,11 @@
 
 ## Download Android App (APK)
 
-- **Latest Release (`v2.6.1`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.27 MB)*
+- **Latest Release (`v2.7.0`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.28 MB)*
 - **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
-  1. Download the latest APK (`syncwave-v2.6.1.apk`) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
+  1. Download the latest APK (`syncwave-v2.7.0.apk`) from [GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) on your Android phone.
   2. Open the file and allow **"Install unknown apps"** when Android prompts you.
   3. Open **SyncWave** — it opens directly into the music app! Go to the **BeatSync** tab whenever you want to **Host Room / QR** or **Scan Host QR**.
 
@@ -47,7 +47,7 @@
 
 ## Features
 
-- **Native 3-Tab Music App Shell (`v2.6.1`):** Clean light-mode default with Sun/Moon dark mode toggle (saved in `localStorage`), fixed non-scrolling top bar + SVG icon mini-player (working Play/Pause & Next in both Solo and BeatSync modes) + 3-tab bottom bar (zero horizontal scroll or browser rubber-banding), Android safe-area notch insets, custom modals/bottom-sheets (no native browser popups), and a compact **Built by apcreationz** footer clearly visible above the mini-player:
+- **Native 3-Tab Music App Shell (`v2.7.0`):** High-contrast Ocean/Sky Blue light-mode default with Sun/Moon dark mode toggle (zero dark-on-dark/light-on-light contrast issues), full-width responsive PC dashboard layout (`>= 900px` browsers only; mobile & APK keep the compact app shell), fixed non-scrolling top bar + SVG icon mini-player (working Play/Pause & Next in both Solo and BeatSync modes) + 3-tab bottom bar, Room Orbit (8D circular spatial audio), universal permanent phone library across any host, and a compact **Built by apcreationz** footer clearly visible above the mini-player:
   - **Home:** Pure online **Search & Download** experience — search songs online or paste a URL to download permanently straight into your Library.
   - **Library:** Unified **Library + Storage manager** showing total space used (`MB`), song count, live search bar, custom sort picker (**Name**, **Date**, **Size**), **All Songs / ♥ Liked Songs** filter (`localStorage`-persisted), Spotify-style **`+` → `✓`** queue button, **`⋮`** bottom-sheet menu (**Like / Unlike**, **Add to Queue**, **Delete** with confirmation), per-song **size (MB)** and **duration (`m:ss`)**, and **Scan Phone** on Android (`MediaStore`). Tapping a row plays locally in **Solo Mode** without affecting the BeatSync room.
   - **BeatSync:** Manual room controls (**Host Room / Stop Hosting / Invite QR**, **Scan Host QR** inside APK), **`+ Upload Audio`** *(upload lives exclusively in BeatSync)*, **`Ready (5s)`** countdown handshake, `X / Y Ready` pill, **Play / Pause / Next ⏭ / Stop Local / ⟳ Sync Now**, live **`−10/−5/0/+5/+10ms`** micro-nudge (`+5ms` = forward), desktop + mobile **drag-and-drop Up Next Queue**, and **Devices** list with `✎` rename icons and animated accordion drawers (**Volume / Mute**, **Live Sync Tuning**, **Stop / Resume**).
