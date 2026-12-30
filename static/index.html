@@ -225,7 +225,10 @@
       cursor: pointer;
       transition: background 0.15s, transform 0.08s, opacity 0.15s, border-color 0.15s;
     }
-    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--accent-text);
+    }
     button:active:not(:disabled) { transform: scale(0.97); }
     button:disabled { opacity: 0.52; cursor: not-allowed; }
     button.secondary {
@@ -235,7 +238,8 @@
     }
     button.secondary:hover:not(:disabled) {
       border-color: var(--accent);
-      background: var(--panel-soft);
+      background: var(--accent-soft);
+      color: var(--text);
     }
     button.sync-btn {
       background: var(--green-soft);
@@ -245,6 +249,7 @@
     button.sync-btn:hover:not(:disabled) {
       background: var(--green);
       color: var(--green-text);
+      border-color: var(--green);
     }
     button.icon-btn {
       width: 34px;
@@ -259,7 +264,11 @@
       border: 1px solid var(--panel-border);
       font-size: 0.96rem;
     }
-    button.icon-btn:hover:not(:disabled) { border-color: var(--accent); }
+    button.icon-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
     .invite-btn {
       padding: 6px 10px;
       font-size: 0.76rem;
@@ -424,10 +433,20 @@
       color: var(--muted);
       border: 1px solid var(--panel-border);
     }
+    button.filter-chip:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.filter-chip.active {
       background: var(--accent);
       color: var(--accent-text);
       border-color: var(--accent);
+    }
+    button.filter-chip.active:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--accent-text);
+      border-color: var(--accent-hover);
     }
     .track-list {
       list-style: none;
@@ -486,8 +505,13 @@
       color: var(--text);
       font-weight: 600;
     }
-    button.mini-btn:hover:not(:disabled) { border-color: var(--accent); }
+    button.mini-btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.mini-btn.danger:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.1);
       border-color: var(--danger);
       color: var(--danger);
     }
@@ -500,10 +524,20 @@
       color: var(--muted);
       line-height: 1;
     }
+    button.heart-btn:hover:not(:disabled) {
+      background: var(--heart-soft);
+      border-color: var(--heart);
+      color: var(--heart);
+    }
     button.heart-btn.liked {
       color: var(--heart);
       border-color: var(--heart);
       background: var(--heart-soft);
+    }
+    button.heart-btn.liked:hover:not(:disabled) {
+      background: var(--heart);
+      border-color: var(--heart);
+      color: #ffffff;
     }
     .badge {
       font-size: 0.65rem;
@@ -547,6 +581,7 @@
     .search-result-item:hover:not(:disabled) {
       border-color: var(--green);
       background: var(--green-soft);
+      color: var(--text);
     }
     .search-result-title {
       flex: 1;
@@ -647,6 +682,11 @@
       background: var(--green-soft);
       color: var(--green);
       border: 1px solid var(--green);
+    }
+    button.ready-btn.is-ready:hover:not(:disabled) {
+      background: var(--green);
+      color: var(--green-text);
+      border-color: var(--green);
     }
     .spinner {
       width: 14px;
@@ -968,6 +1008,7 @@
       border: 1px solid var(--panel-border);
     }
     button.mini-ctrl-btn.secondary-icon:hover:not(:disabled) {
+      background: var(--accent-soft);
       border-color: var(--accent);
       color: var(--accent);
     }
@@ -1320,6 +1361,7 @@
     }
     .device-row-head:hover:not(:disabled) {
       background: var(--accent-soft);
+      color: var(--text);
     }
     .device-row-meta {
       display: flex;
@@ -1442,12 +1484,14 @@
     }
     .sheet-action:hover:not(:disabled) {
       background: var(--panel-soft);
+      color: var(--text);
     }
     .sheet-action.danger {
       color: var(--danger);
     }
     .sheet-action.danger:hover:not(:disabled) {
-      background: rgba(220, 38, 38, 0.08);
+      background: rgba(220, 38, 38, 0.1);
+      color: var(--danger);
     }
     .dialog-actions {
       display: flex;
@@ -1468,7 +1512,9 @@
       color: #ffffff;
     }
     button.danger-solid:hover:not(:disabled) {
-      filter: brightness(0.92);
+      background: var(--danger);
+      color: #ffffff;
+      filter: brightness(0.9);
     }
     /* Room Orbit (8D Circular Audio) */
     .orbit-card-head {
@@ -1576,10 +1622,21 @@
       color: var(--text);
       border: 1px solid var(--panel-border);
     }
+    button.orbit-toggle-btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.orbit-toggle-btn.active {
       background: var(--green);
       color: var(--green-text);
       border-color: var(--green);
+    }
+    button.orbit-toggle-btn.active:hover:not(:disabled) {
+      background: var(--green);
+      color: var(--green-text);
+      border-color: var(--green);
+      filter: brightness(0.92);
     }
 
     /* Desktop / Wide PC Browser Layout (screens >= 900px only; mobile & APK untouched) */
