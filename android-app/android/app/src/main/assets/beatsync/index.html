@@ -1635,6 +1635,52 @@
         align-items: center;
       }
     }
+    /* Stem Splitting & Routing */
+    .stems-panel {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .stems-note {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.35;
+      text-align: center;
+    }
+    .stems-note code {
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      border-radius: 5px;
+      padding: 1px 4px;
+      font-size: 0.71rem;
+      color: var(--text);
+    }
+    .stem-ready-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    .device-stem-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .device-stem-row button.filter-chip {
+      flex: 1 1 auto;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+    }
   </style>
 </head>
 <body>
@@ -1870,6 +1916,12 @@
             <div id="syncMetrics" class="tuning-meta">Clock offset: calibrating...</div>
           </div>
         </details>
+
+        <div id="stemsPanel" class="stems-panel">
+          <button id="splitStemsBtn" type="button" class="mini-btn hidden">Split Stems</button>
+          <span id="stemReadyBadge" class="stem-ready-badge hidden">Stems Ready</span>
+          <span id="stemStatusText" class="stems-note">Checking stem splitter...</span>
+        </div>
       </div>
 
       <div class="card">
@@ -3124,9 +3176,199 @@
     let soloUrl = null;
     let soloName = null;
 
+    // Stem Splitting & Per-Device Stem Routing state
+    const STEM_OPTIONS = [
+      { key: "full", label: "Full Mix" },
+      { key: "vocals", label: "Vocals" },
+      { key: "drums", label: "Drums" },
+      { key: "bass", label: "Bass" },
+      { key: "other", label: "Other" },
+    ];
+    let hasStemSplitter = false;
+    let activeStems = {};
+    let myStem = "full";
+    let stemSplitInFlight = false;
+    let stemSplitMessage = "";
+    const stemBufferCache = new Map();
+    const splitStemsBtn = document.getElementById("splitStemsBtn");
+    const stemReadyBadgeEl = document.getElementById("stemReadyBadge");
+    const stemStatusTextEl = document.getElementById("stemStatusText");
+
+    function activeHasStems() {
+      return Boolean(
+        activeStems &&
+        activeStems.vocals &&
+        activeStems.drums &&
+        activeStems.bass &&
+        activeStems.other
+      );
+    }
+
+    function getTargetAudioUrlForStem(trackUrl, stemKey) {
+      if (!trackUrl) return null;
+      if (stemKey && stemKey !== "full" && activeStems && activeStems[stemKey]) {
+        return activeStems[stemKey];
+      }
+      return trackUrl;
+    }
+
+    function updateStemsPanelUI() {
+      if (!splitStemsBtn || !stemReadyBadgeEl || !stemStatusTextEl) return;
+      const hasTrack = Boolean(roomState && roomState.track_url && roomState.track_name);
+      const ready = activeHasStems();
+
+      if (!hasStemSplitter) {
+        splitStemsBtn.classList.add("hidden");
+        stemReadyBadgeEl.classList.add("hidden");
+        stemStatusTextEl.classList.remove("hidden");
+        stemStatusTextEl.innerHTML = 'Stem splitting requires a PC/Laptop host. Run <code>setup_stems.bat</code> on your laptop to enable.';
+        return;
+      }
+
+      if (ready) {
+        splitStemsBtn.classList.add("hidden");
+        stemReadyBadgeEl.classList.remove("hidden");
+        stemStatusTextEl.textContent = "Assign instruments inside Devices.";
+        stemStatusTextEl.classList.remove("hidden");
+      } else if (stemSplitInFlight) {
+        splitStemsBtn.classList.remove("hidden");
+        splitStemsBtn.disabled = true;
+        splitStemsBtn.innerHTML = '<span class="spinner"></span> Splitting...';
+        stemReadyBadgeEl.classList.add("hidden");
+        stemStatusTextEl.textContent = stemSplitMessage || "Separating Vocals, Drums, Bass & Other...";
+        stemStatusTextEl.classList.remove("hidden");
+      } else {
+        splitStemsBtn.classList.remove("hidden");
+        splitStemsBtn.disabled = !hasTrack;
+        splitStemsBtn.textContent = "Split Stems";
+        stemReadyBadgeEl.classList.add("hidden");
+        stemStatusTextEl.textContent = hasTrack ? (stemSplitMessage || "") : "Select a song to split stems.";
+        stemStatusTextEl.classList.toggle("hidden", !stemStatusTextEl.textContent);
+      }
+    }
+
+    async function fetchServerCapabilities() {
+      try {
+        const res = await fetch("/api/info");
+        if (res.ok) {
+          const data = await res.json();
+          hasStemSplitter = Boolean(data && data.has_stem_splitter);
+        }
+      } catch (e) {}
+      updateStemsPanelUI();
+    }
+    fetchServerCapabilities();
+
+    if (splitStemsBtn) {
+      splitStemsBtn.addEventListener("click", async () => {
+        if (!roomState || !roomState.track_name || stemSplitInFlight) return;
+        stemSplitInFlight = true;
+        stemSplitMessage = "Splitting stems (first run downloads ONNX model)...";
+        updateStemsPanelUI();
+        try {
+          const res = await fetch("/api/split-stems", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: roomState.track_name, model: "htdemucs" }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || `Split failed (HTTP ${res.status})`);
+          if (data.stems && Object.keys(data.stems).length === 4) {
+            activeStems = data.stems;
+            stemSplitInFlight = false;
+            stemSplitMessage = "";
+            updateStemsPanelUI();
+            renderDevicesList(true);
+          }
+        } catch (err) {
+          stemSplitInFlight = false;
+          stemSplitMessage = err.message || "Stem split failed.";
+          updateStemsPanelUI();
+        }
+      });
+    }
+
+    async function switchActiveStemBuffer(nextStem) {
+      const normalized = STEM_OPTIONS.some((o) => o.key === nextStem) ? nextStem : "full";
+      myStem = normalized;
+      applyLocalGain();
+      if (!roomState || !roomState.track_url) return;
+      const desiredUrl = getTargetAudioUrlForStem(roomState.track_url, myStem);
+      if (!desiredUrl) return;
+
+      // Instant hit if already decoded in memory
+      if (stemBufferCache.has(desiredUrl)) {
+        activeBuffer = stemBufferCache.get(desiredUrl);
+        activeBufferUrl = roomState.track_url;
+        if (roomState.is_playing && !localStopped && !soloMode && audioUnlocked && audioCtx) {
+          swapLiveSourceAtCurrentPos();
+        }
+        return;
+      }
+
+      try {
+        setSyncStatus(myStem === "full" ? "Loading Full Mix..." : `Loading ${myStem} stem...`);
+        const res = await fetch(desiredUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const decoded = await ctx.decodeAudioData(buf.slice(0));
+        stemBufferCache.set(desiredUrl, decoded);
+        if (getTargetAudioUrlForStem(roomState.track_url, myStem) !== desiredUrl) return;
+        activeBuffer = decoded;
+        activeBufferUrl = roomState.track_url;
+        if (roomState.is_playing && !localStopped && !soloMode && audioUnlocked) {
+          swapLiveSourceAtCurrentPos();
+        } else {
+          setSyncStatus(myStem === "full" ? "Full Mix ready" : `${myStem} stem ready`);
+        }
+      } catch (e) {
+        setSyncStatus(`Failed to load ${myStem} stem`);
+      }
+    }
+
+    function swapLiveSourceAtCurrentPos() {
+      if (!activeBuffer || !audioCtx || !roomState || !roomState.is_playing || localStopped || soloMode) return;
+      const nowCtx = audioCtx.currentTime;
+      const srvNow = estimatedServerNowMs();
+      const rawDelaySec = (roomState.anchor_server_ms - srvNow) / 1000.0;
+      const delaySeconds = rawDelaySec - latencyOffsetMs / 1000.0;
+      const startCtxTime = delaySeconds > 0 ? nowCtx + delaySeconds : nowCtx;
+      const offsetSeconds = delaySeconds > 0
+        ? Math.max(0, roomState.anchor_position_sec)
+        : Math.max(0, roomState.anchor_position_sec + (-delaySeconds));
+      if (offsetSeconds >= activeBuffer.duration) return;
+
+      stopCurrentSource();
+      const src = audioCtx.createBufferSource();
+      src.buffer = activeBuffer;
+      applyLocalGain();
+      src.connect(gainNode || audioCtx.destination);
+      src.start(startCtxTime, offsetSeconds);
+      sourceNode = src;
+      scheduledStartCtxTime = startCtxTime;
+      scheduledStartOffsetSec = offsetSeconds;
+      isSourcePlaying = true;
+      src.onended = () => {
+        if (sourceNode === src) {
+          const finishedUrl = activeBufferUrl;
+          sourceNode = null;
+          scheduledStartCtxTime = null;
+          isSourcePlaying = false;
+          setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
+          syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+          if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
+            ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
+          }
+        }
+      };
+    }
+
     function applyLocalGain() {
       const baseGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
-      const targetGain = soloMode ? baseGain : baseGain * orbitMultiplier;
+      const stemHeadroom = (!soloMode && myStem !== "full" && activeHasStems()) ? 0.8 : 1.0;
+      const targetGain = soloMode ? baseGain : baseGain * orbitMultiplier * stemHeadroom;
       if (typeof soloAudio !== "undefined" && soloAudio) {
         soloAudio.volume = baseGain;
       }
@@ -3338,6 +3580,36 @@
           nudgeRow.appendChild(nb);
         });
         body.appendChild(nudgeRow);
+
+        // Stem Selector pill row (shown when stems are ready for active track)
+        if (activeHasStems()) {
+          const stemLabel = document.createElement("div");
+          stemLabel.className = "device-drawer-label";
+          const curStem = d.stem || "full";
+          const curOpt = STEM_OPTIONS.find((o) => o.key === curStem);
+          stemLabel.textContent = `Instrument Stem (${curOpt ? curOpt.label : "Full Mix"})`;
+          body.appendChild(stemLabel);
+
+          const stemRow = document.createElement("div");
+          stemRow.className = "device-stem-row";
+          STEM_OPTIONS.forEach((opt) => {
+            const sb = document.createElement("button");
+            sb.type = "button";
+            sb.className = "filter-chip" + (curStem === opt.key ? " active" : "");
+            sb.textContent = opt.label;
+            sb.addEventListener("click", () => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: "set_device_stem",
+                  target_device_id: d.id,
+                  stem: opt.key,
+                }));
+              }
+            });
+            stemRow.appendChild(sb);
+          });
+          body.appendChild(stemRow);
+        }
 
         // Stop / Resume toggle inside drawer
         const stopToggle = document.createElement("button");
@@ -3704,6 +3976,10 @@
 
         activeBuffer = decoded;
         activeBufferUrl = url;
+        stemBufferCache.set(url, decoded);
+        if (myStem !== "full" && activeStems && activeStems[myStem]) {
+          switchActiveStemBuffer(myStem);
+        }
         pendingRawBuffer = null;
         pendingRawUrl = null;
         loadingUrl = null;
@@ -3897,6 +4173,28 @@
           }
           renderDevicesList();
           renderOrbitControls();
+        } else if (msg.type === "device_stem_updated") {
+          if (msg.target_device_id === myClientId) {
+            switchActiveStemBuffer(msg.stem || "full");
+          }
+          return;
+        } else if (msg.type === "stem_status") {
+          if (roomState && msg.track_url === roomState.track_url) {
+            if (msg.status === "splitting") {
+              stemSplitInFlight = true;
+              stemSplitMessage = msg.message || "Splitting stems...";
+            } else if (msg.status === "ready") {
+              stemSplitInFlight = false;
+              stemSplitMessage = "";
+              activeStems = msg.stems || {};
+              renderDevicesList(true);
+            } else if (msg.status === "error") {
+              stemSplitInFlight = false;
+              stemSplitMessage = msg.message || "Stem split failed.";
+            }
+            updateStemsPanelUI();
+          }
+          return;
         } else if (msg.type === "orbit_updated") {
           applyOrbitState(msg.orbit);
         } else if (msg.type === "pong") {
@@ -3958,6 +4256,15 @@
           if (msg.orbit) {
             applyOrbitState(msg.orbit);
           }
+          if (msg.stems && typeof msg.stems === "object") {
+            activeStems = msg.stems;
+          } else {
+            activeStems = {};
+          }
+          if (!activeHasStems() && myStem !== "full") {
+            myStem = "full";
+          }
+          updateStemsPanelUI();
           updateRoomCounts(msg);
           applyRoomState(msg);
           renderAllTrackViews();

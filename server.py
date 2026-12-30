@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import io
 import json
 import os
@@ -6,6 +7,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -132,11 +134,20 @@ app = FastAPI(title="SyncWave Local Server", lifespan=lifespan)
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 MUSIC_DIR = BASE_DIR / "music"
+STEMS_DIR = MUSIC_DIR / "stems"
 FUTURE_START_DELAY_MS = 2500.0
 CLIENT_HEARTBEAT_TIMEOUT_MS = 20000.0
+STEM_NAMES = ("vocals", "drums", "bass", "other")
+VALID_STEMS = ("full",) + STEM_NAMES
+
+try:
+    HAS_STEM_SPLITTER = importlib.util.find_spec("demucs_onnx") is not None
+except Exception:
+    HAS_STEM_SPLITTER = False
 
 STATIC_DIR.mkdir(exist_ok=True)
 MUSIC_DIR.mkdir(exist_ok=True)
+STEMS_DIR.mkdir(exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/music", StaticFiles(directory=str(MUSIC_DIR)), name="music")
@@ -278,6 +289,7 @@ class RoomState:
                     "latency_offset_ms": c.get("latency_offset_ms", 0),
                     "volume": c.get("volume", 100),
                     "muted": bool(c.get("muted", False)),
+                    "stem": c.get("stem", "full"),
                     "ready": bool(self.track_url and c.get("ready_for") == self.track_url),
                 }
             )
@@ -288,10 +300,13 @@ class RoomState:
 
     def to_payload(self, force_sync: bool = False) -> dict:
         ready_count, total_count = self.readiness_counts()
+        stems_map = get_track_stems_map(self.track_name) if self.track_name else {}
         return {
             "type": "state",
             "track_url": self.track_url,
             "track_name": self.track_name,
+            "has_stems": bool(stems_map),
+            "stems": stems_map,
             "is_playing": self.is_playing,
             "anchor_server_ms": self.anchor_server_ms,
             "anchor_position_sec": self.anchor_position_sec,
@@ -307,6 +322,79 @@ class RoomState:
 
 
 state = RoomState()
+active_stem_jobs: set[str] = set()
+
+
+def get_track_stems_map(filename: Optional[str]) -> Dict[str, str]:
+    if not filename:
+        return {}
+    safe_name = os.path.basename(filename)
+    stem_folder_name = Path(safe_name).stem
+    if not stem_folder_name:
+        return {}
+    track_dir = STEMS_DIR / stem_folder_name
+    if not track_dir.is_dir():
+        return {}
+    found: Dict[str, str] = {}
+    for stem in STEM_NAMES:
+        for ext in (".m4a", ".wav", ".mp3"):
+            candidate = track_dir / f"{stem}{ext}"
+            if candidate.is_file():
+                found[stem] = f"/music/stems/{stem_folder_name}/{candidate.name}"
+                break
+    return found if len(found) == len(STEM_NAMES) else {}
+
+
+def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs") -> Dict[str, str]:
+    if not HAS_STEM_SPLITTER:
+        raise RuntimeError("demucs-onnx is not installed. Run setup_stems.bat on your laptop host.")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem_folder_name = input_path.stem
+    tmp_dir = output_dir / "_tmp"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    exe = shutil.which("demucs-onnx")
+    if exe:
+        cmd = [exe, "separate", str(input_path), str(tmp_dir)]
+    else:
+        cmd = [sys.executable, "-m", "demucs_onnx", "separate", str(input_path), str(tmp_dir)]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        err_msg = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
+        raise RuntimeError(f"Stem separation failed: {err_msg[-300:]}")
+
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+    result_map: Dict[str, str] = {}
+    for stem in STEM_NAMES:
+        matches = list(tmp_dir.rglob(f"{stem}.*"))
+        if not matches:
+            matches = [p for p in tmp_dir.rglob("*") if p.is_file() and stem in p.stem.lower() and p.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac"}]
+        if not matches:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise RuntimeError(f"Expected stem '{stem}' was not produced by demucs-onnx.")
+        src = matches[0]
+        if has_ffmpeg:
+            dest = output_dir / f"{stem}.m4a"
+            conv = subprocess.run(
+                ["ffmpeg", "-y", "-i", str(src), "-c:a", "aac", "-b:a", "128k", str(dest)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if conv.returncode == 0 and dest.is_file():
+                result_map[stem] = f"/music/stems/{stem_folder_name}/{dest.name}"
+                continue
+        dest_fallback = output_dir / f"{stem}{src.suffix.lower()}"
+        shutil.move(str(src), str(dest_fallback))
+        result_map[stem] = f"/music/stems/{stem_folder_name}/{dest_fallback.name}"
+
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    return result_map
 
 
 def list_tracks() -> List[dict]:
@@ -315,6 +403,7 @@ def list_tracks() -> List[dict]:
     for f in sorted(MUSIC_DIR.iterdir()):
         if f.is_file() and f.suffix.lower() in allowed:
             st = f.stat()
+            stems_map = get_track_stems_map(f.name)
             tracks.append(
                 {
                     "name": f.name,
@@ -322,9 +411,16 @@ def list_tracks() -> List[dict]:
                     "size_bytes": st.st_size,
                     "modified_ms": int(st.st_mtime * 1000),
                     "source": "host",
+                    "has_stems": bool(stems_map),
+                    "stems": stems_map,
                 }
             )
     return tracks
+
+
+class SplitStemsRequest(BaseModel):
+    filename: str
+    model: str = "htdemucs"
 
 
 class ImportUrlRequest(BaseModel):
@@ -632,7 +728,79 @@ async def get_server_info():
         "name": socket.gethostname(),
         "url": f"http://{local_ip}:{SERVER_PORT}",
         "port": SERVER_PORT,
+        "has_stem_splitter": HAS_STEM_SPLITTER,
     }
+
+
+@app.post("/api/split-stems")
+async def split_stems(payload: SplitStemsRequest):
+    if not HAS_STEM_SPLITTER:
+        raise HTTPException(
+            status_code=400,
+            detail="Stem splitting requires demucs-onnx. Run setup_stems.bat on your laptop host.",
+        )
+
+    safe_name = os.path.basename(payload.filename or "")
+    if not safe_name or safe_name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+
+    target = (MUSIC_DIR / safe_name).resolve()
+    if target.parent != MUSIC_DIR.resolve() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Track not found on host.")
+
+    track_url = f"/music/{safe_name}"
+    existing = get_track_stems_map(safe_name)
+    if existing:
+        return {"status": "ok", "filename": safe_name, "has_stems": True, "stems": existing}
+
+    if safe_name in active_stem_jobs:
+        return {"status": "splitting", "filename": safe_name, "has_stems": False, "stems": {}}
+
+    active_stem_jobs.add(safe_name)
+    await broadcast(
+        {
+            "type": "stem_status",
+            "filename": safe_name,
+            "track_url": track_url,
+            "status": "splitting",
+            "message": "Splitting stems (Vocals, Drums, Bass, Other)...",
+            "stems": {},
+        }
+    )
+
+    try:
+        output_dir = STEMS_DIR / target.stem
+        stems_map = await asyncio.to_thread(_split_stems_sync, target, output_dir, payload.model or "htdemucs")
+    except Exception as exc:
+        active_stem_jobs.discard(safe_name)
+        await broadcast(
+            {
+                "type": "stem_status",
+                "filename": safe_name,
+                "track_url": track_url,
+                "status": "error",
+                "message": str(exc),
+                "stems": {},
+            }
+        )
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    active_stem_jobs.discard(safe_name)
+    await broadcast({"type": "tracks_updated", "tracks": list_tracks()})
+    await broadcast(
+        {
+            "type": "stem_status",
+            "filename": safe_name,
+            "track_url": track_url,
+            "status": "ready",
+            "message": "Stems ready!",
+            "stems": stems_map,
+        }
+    )
+    if state.track_url == track_url:
+        await broadcast(state.to_payload())
+
+    return {"status": "ok", "filename": safe_name, "has_stems": True, "stems": stems_map}
 
 
 @app.get("/api/qr")
@@ -764,6 +932,7 @@ async def websocket_endpoint(ws: WebSocket):
         "latency_offset_ms": 0,
         "volume": 100,
         "muted": False,
+        "stem": "full",
     }
     await ws.send_text(
         json.dumps(
@@ -893,6 +1062,32 @@ async def websocket_endpoint(ws: WebSocket):
                                 break
                         if updated:
                             await broadcast(state.to_sync_summary_payload())
+
+            elif msg_type == "set_device_stem":
+                stem = str(msg.get("stem", "full")).strip().lower()
+                if stem not in VALID_STEMS:
+                    continue
+                target_id = msg.get("target_device_id")
+                target_client = None
+                if target_id is None:
+                    target_client = state.clients.get(ws)
+                else:
+                    try:
+                        tid = int(target_id)
+                    except (TypeError, ValueError):
+                        tid = None
+                    if tid is not None:
+                        target_client = next((c for c in state.clients.values() if c["id"] == tid), None)
+                if target_client is not None:
+                    target_client["stem"] = stem
+                    await broadcast(
+                        {
+                            "type": "device_stem_updated",
+                            "target_device_id": target_client["id"],
+                            "stem": stem,
+                        }
+                    )
+                    await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "set_device_name":
                 raw_name = msg.get("name", "")
