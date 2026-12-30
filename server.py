@@ -6,6 +6,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -131,12 +132,18 @@ app = FastAPI(title="SyncWave Local Server", lifespan=lifespan)
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-MUSIC_DIR = BASE_DIR / "music"
+_DEFAULT_MUSIC_DIR = Path.home() / "Music" / "SyncWave"
+try:
+    _DEFAULT_MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+    MUSIC_DIR = _DEFAULT_MUSIC_DIR
+except OSError:
+    MUSIC_DIR = BASE_DIR / "music"
+    MUSIC_DIR.mkdir(parents=True, exist_ok=True)
 FUTURE_START_DELAY_MS = 2500.0
 CLIENT_HEARTBEAT_TIMEOUT_MS = 20000.0
 
 STATIC_DIR.mkdir(exist_ok=True)
-MUSIC_DIR.mkdir(exist_ok=True)
+MUSIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/music", StaticFiles(directory=str(MUSIC_DIR)), name="music")
@@ -1107,8 +1114,9 @@ if __name__ == "__main__":
     lan_url = f"http://{local_ip}:{port}"
     print("=" * 60)
     print("  SyncWave Local Server is Running!")
-    print(f"  Local Access:   http://127.0.0.1:{port}")
-    print(f"  Network Access: {lan_url}")
+    print(f"  Local Access:       http://127.0.0.1:{port}")
+    print(f"  Network Access:     {lan_url}")
+    print(f"  Downloads saved to: {MUSIC_DIR}")
     print("  Open the Network Access URL on all devices on your Wi-Fi.")
     print("=" * 60)
     print_qr_in_terminal(lan_url)

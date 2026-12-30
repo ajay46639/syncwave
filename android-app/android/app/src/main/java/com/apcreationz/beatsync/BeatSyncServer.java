@@ -2,14 +2,17 @@ package com.apcreationz.beatsync;
 
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
 
@@ -33,6 +36,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -40,10 +44,12 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -242,6 +248,26 @@ public class BeatSyncServer extends NanoWSD {
         }
     }
 
+    public static final String PUBLIC_MUSIC_RELATIVE_PATH = Environment.DIRECTORY_MUSIC + "/SyncWave";
+
+    public static class SavedTrackInfo {
+        public final String name;
+        public final String path;
+        public final Uri uri;
+        public final long sizeBytes;
+        public final long modifiedMs;
+        public final String mimeType;
+
+        public SavedTrackInfo(String name, String path, Uri uri, long sizeBytes, long modifiedMs, String mimeType) {
+            this.name = name;
+            this.path = path;
+            this.uri = uri;
+            this.sizeBytes = sizeBytes;
+            this.modifiedMs = modifiedMs;
+            this.mimeType = mimeType;
+        }
+    }
+
     public static File getPermanentMusicDir(Context ctx) {
         File dir = new File(ctx.getApplicationContext().getFilesDir(), "music");
         if (!dir.exists()) {
@@ -249,6 +275,280 @@ public class BeatSyncServer extends NanoWSD {
             dir.mkdirs();
         }
         return dir;
+    }
+
+    public static File getPublicSyncWaveDirLegacy() {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "SyncWave");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    public static File getTempDownloadDir(Context ctx) {
+        File dir = new File(ctx.getApplicationContext().getCacheDir(), "syncwave_dl");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    public static void deleteRecursively(File target) {
+        if (target == null || !target.exists()) return;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursively(child);
+                }
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        target.delete();
+    }
+
+    private static String sanitizePublicFilename(String rawName) {
+        String name = new File(rawName != null ? rawName : "track.m4a").getName();
+        name = name.replaceAll("[^A-Za-z0-9._ -]+", "_").trim();
+        if (name.isEmpty() || ".".equals(name) || "..".equals(name)) {
+            name = "track_" + System.currentTimeMillis() + ".m4a";
+        }
+        return name;
+    }
+
+    public static SavedTrackInfo saveFileToPublicSyncWave(Context ctx, File sourceFile, String preferredName) throws IOException {
+        if (sourceFile == null || !sourceFile.isFile()) {
+            throw new IOException("Source audio file does not exist.");
+        }
+        Context appCtx = ctx.getApplicationContext();
+        String safeName = sanitizePublicFilename(preferredName != null ? preferredName : sourceFile.getName());
+        String mime = guessMimeType(safeName);
+        if ("application/octet-stream".equals(mime)) {
+            mime = "audio/mp4";
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentResolver resolver = appCtx.getContentResolver();
+            Uri collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Audio.Media.DISPLAY_NAME, safeName);
+            values.put(MediaStore.Audio.Media.MIME_TYPE, mime);
+            values.put(MediaStore.Audio.Media.RELATIVE_PATH, PUBLIC_MUSIC_RELATIVE_PATH);
+            values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+
+            Uri itemUri = resolver.insert(collection, values);
+            if (itemUri == null) {
+                throw new IOException("Failed to create MediaStore entry in Music/SyncWave.");
+            }
+            long written = 0L;
+            try (InputStream in = new FileInputStream(sourceFile);
+                 OutputStream out = resolver.openOutputStream(itemUri)) {
+                if (out == null) {
+                    throw new IOException("Failed to open output stream for Music/SyncWave.");
+                }
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                    written += n;
+                }
+                out.flush();
+            } catch (IOException e) {
+                try {
+                    resolver.delete(itemUri, null, null);
+                } catch (Exception ignored) {
+                }
+                throw e;
+            }
+
+            ContentValues doneValues = new ContentValues();
+            doneValues.put(MediaStore.Audio.Media.IS_PENDING, 0);
+            resolver.update(itemUri, doneValues, null, null);
+
+            String actualName = safeName;
+            try (Cursor c = resolver.query(itemUri, new String[]{MediaStore.Audio.Media.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    String queried = c.getString(0);
+                    if (queried != null && !queried.trim().isEmpty()) {
+                        actualName = queried.trim();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            return new SavedTrackInfo(
+                    actualName,
+                    PUBLIC_MUSIC_RELATIVE_PATH + "/" + actualName,
+                    itemUri,
+                    written > 0 ? written : sourceFile.length(),
+                    System.currentTimeMillis(),
+                    mime
+            );
+        }
+
+        // Android 9 (API 28) and below: save directly into public Music/SyncWave folder and notify MediaScanner.
+        File publicDir = getPublicSyncWaveDirLegacy();
+        File dest = new File(publicDir, safeName);
+        if (dest.exists()) {
+            int dot = safeName.lastIndexOf('.');
+            String base = dot > 0 ? safeName.substring(0, dot) : safeName;
+            String ext = dot > 0 ? safeName.substring(dot) : "";
+            int idx = 1;
+            while (dest.exists()) {
+                dest = new File(publicDir, base + "_" + idx + ext);
+                idx++;
+            }
+        }
+        long written = 0L;
+        try (InputStream in = new FileInputStream(sourceFile);
+             FileOutputStream out = new FileOutputStream(dest)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+                written += n;
+            }
+            out.flush();
+        }
+        MediaScannerConnection.scanFile(
+                appCtx,
+                new String[]{dest.getAbsolutePath()},
+                new String[]{mime},
+                null
+        );
+        return new SavedTrackInfo(
+                dest.getName(),
+                dest.getAbsolutePath(),
+                Uri.fromFile(dest),
+                written > 0 ? written : dest.length(),
+                dest.lastModified(),
+                mime
+        );
+    }
+
+    public static SavedTrackInfo downloadAudioWithYtDlpToPublic(Context ctx, String url) throws Exception {
+        File jobDir = new File(getTempDownloadDir(ctx), "job_" + System.currentTimeMillis());
+        try {
+            File tempFile = downloadAudioWithYtDlp(ctx, jobDir, url);
+            return saveFileToPublicSyncWave(ctx, tempFile, tempFile.getName());
+        } finally {
+            deleteRecursively(jobDir);
+        }
+    }
+
+    public static List<SavedTrackInfo> listPublicSyncWaveTracks(Context ctx) {
+        List<SavedTrackInfo> found = new ArrayList<>();
+        Set<String> seenNames = new HashSet<>();
+        Context appCtx = ctx.getApplicationContext();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                ContentResolver resolver = appCtx.getContentResolver();
+                Uri collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                String[] projection = new String[]{
+                        MediaStore.Audio.Media._ID,
+                        MediaStore.Audio.Media.DISPLAY_NAME,
+                        MediaStore.Audio.Media.SIZE,
+                        MediaStore.Audio.Media.DATE_MODIFIED,
+                        MediaStore.Audio.Media.MIME_TYPE,
+                        MediaStore.Audio.Media.RELATIVE_PATH
+                };
+                String selection = MediaStore.Audio.Media.RELATIVE_PATH + " LIKE ? AND "
+                        + MediaStore.Audio.Media.IS_PENDING + " = 0";
+                String[] selectionArgs = new String[]{PUBLIC_MUSIC_RELATIVE_PATH + "%"};
+                String sortOrder = MediaStore.Audio.Media.DATE_MODIFIED + " DESC";
+
+                try (Cursor cursor = resolver.query(collection, projection, selection, selectionArgs, sortOrder)) {
+                    if (cursor != null) {
+                        int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                        int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
+                        int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE);
+                        int modCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                        int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE);
+
+                        while (cursor.moveToNext()) {
+                            long id = cursor.getLong(idCol);
+                            String name = cursor.getString(nameCol);
+                            if (name == null || name.trim().isEmpty()) continue;
+                            name = name.trim();
+                            String lower = name.toLowerCase(Locale.ROOT);
+                            int dot = lower.lastIndexOf('.');
+                            if (dot < 0 || !ALLOWED_EXTS.contains(lower.substring(dot))) continue;
+                            if (!seenNames.add(name)) continue;
+
+                            long size = Math.max(0L, cursor.getLong(sizeCol));
+                            long modMs = Math.max(0L, cursor.getLong(modCol)) * 1000L;
+                            String mime = cursor.getString(mimeCol);
+                            if (mime == null || mime.isEmpty()) mime = guessMimeType(name);
+                            Uri uri = ContentUris.withAppendedId(collection, id);
+                            found.add(new SavedTrackInfo(name, PUBLIC_MUSIC_RELATIVE_PATH + "/" + name, uri, size, modMs, mime));
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed listing MediaStore Music/SyncWave", e);
+            }
+            return found;
+        }
+
+        File publicDir = getPublicSyncWaveDirLegacy();
+        File[] raw = publicDir.listFiles();
+        if (raw != null) {
+            for (File f : raw) {
+                if (!f.isFile()) continue;
+                String lower = f.getName().toLowerCase(Locale.ROOT);
+                int dot = lower.lastIndexOf('.');
+                if (dot < 0 || !ALLOWED_EXTS.contains(lower.substring(dot))) continue;
+                if (!seenNames.add(f.getName())) continue;
+                found.add(new SavedTrackInfo(
+                        f.getName(),
+                        f.getAbsolutePath(),
+                        Uri.fromFile(f),
+                        f.length(),
+                        f.lastModified(),
+                        guessMimeType(f.getName())
+                ));
+            }
+        }
+        found.sort(Comparator.comparing(t -> t.name));
+        return found;
+    }
+
+    public static SavedTrackInfo findPublicSyncWaveTrack(Context ctx, String safeName) {
+        if (safeName == null || safeName.isEmpty()) return null;
+        SavedTrackInfo ciMatch = null;
+        for (SavedTrackInfo info : listPublicSyncWaveTracks(ctx)) {
+            if (safeName.equals(info.name)) return info;
+            if (ciMatch == null && safeName.equalsIgnoreCase(info.name)) ciMatch = info;
+        }
+        return ciMatch;
+    }
+
+    public static boolean deletePublicSyncWaveTrack(Context ctx, String safeName) {
+        SavedTrackInfo info = findPublicSyncWaveTrack(ctx, safeName);
+        if (info == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                return ctx.getApplicationContext().getContentResolver().delete(info.uri, null, null) > 0;
+            } catch (Exception e) {
+                Log.w(TAG, "Failed deleting from MediaStore Music/SyncWave: " + safeName, e);
+                return false;
+            }
+        }
+        File target = new File(info.path);
+        boolean deleted = target.delete();
+        if (deleted) {
+            MediaScannerConnection.scanFile(
+                    ctx.getApplicationContext(),
+                    new String[]{target.getAbsolutePath()},
+                    null,
+                    null
+            );
+        }
+        return deleted;
     }
 
     private static void ensureYtDlpInitialized(Context ctx) throws Exception {
@@ -510,8 +810,26 @@ public class BeatSyncServer extends NanoWSD {
 
     private JSONObject buildStoragePayload() {
         JSONArray arr = new JSONArray();
+        Set<String> hostNames = new HashSet<>();
         long totalBytes = 0L;
+        for (SavedTrackInfo info : listPublicSyncWaveTracks(context)) {
+            hostNames.add(info.name.toLowerCase(Locale.ROOT));
+            try {
+                totalBytes += info.sizeBytes;
+                JSONObject obj = new JSONObject();
+                obj.put("name", info.name);
+                obj.put("url", "/music/" + info.name);
+                obj.put("size_bytes", info.sizeBytes);
+                obj.put("duration_sec", JSONObject.NULL);
+                obj.put("modified_ms", info.modifiedMs);
+                obj.put("source", "host");
+                obj.put("folder", "Music/SyncWave");
+                arr.put(obj);
+            } catch (JSONException ignored) {
+            }
+        }
         for (File f : listAudioFiles()) {
+            if (!hostNames.add(f.getName().toLowerCase(Locale.ROOT))) continue;
             try {
                 long size = f.length();
                 totalBytes += size;
@@ -528,6 +846,7 @@ public class BeatSyncServer extends NanoWSD {
             }
         }
         for (DeviceTrack dt : scanDeviceMusic()) {
+            if (hostNames.contains(dt.name.toLowerCase(Locale.ROOT))) continue;
             try {
                 totalBytes += dt.sizeBytes;
                 JSONObject obj = new JSONObject();
@@ -546,6 +865,7 @@ public class BeatSyncServer extends NanoWSD {
             resp.put("tracks", arr);
             resp.put("total_bytes", totalBytes);
             resp.put("count", arr.length());
+            resp.put("folder", "Music/SyncWave");
         } catch (JSONException ignored) {
         }
         return resp;
@@ -708,7 +1028,23 @@ public class BeatSyncServer extends NanoWSD {
 
     private JSONArray buildTracksArray() {
         JSONArray arr = new JSONArray();
+        Set<String> hostNames = new HashSet<>();
+        for (SavedTrackInfo info : listPublicSyncWaveTracks(context)) {
+            hostNames.add(info.name.toLowerCase(Locale.ROOT));
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("name", info.name);
+                obj.put("url", "/music/" + info.name);
+                obj.put("size_bytes", info.sizeBytes);
+                obj.put("modified_ms", info.modifiedMs);
+                obj.put("source", "host");
+                obj.put("folder", "Music/SyncWave");
+                arr.put(obj);
+            } catch (JSONException ignored) {
+            }
+        }
         for (File f : listAudioFiles()) {
+            if (!hostNames.add(f.getName().toLowerCase(Locale.ROOT))) continue;
             try {
                 JSONObject obj = new JSONObject();
                 obj.put("name", f.getName());
@@ -721,6 +1057,7 @@ public class BeatSyncServer extends NanoWSD {
             }
         }
         for (DeviceTrack dt : scanDeviceMusic()) {
+            if (hostNames.contains(dt.name.toLowerCase(Locale.ROOT))) continue;
             try {
                 JSONObject obj = new JSONObject();
                 obj.put("name", dt.name);
@@ -1017,6 +1354,43 @@ public class BeatSyncServer extends NanoWSD {
                 decodedName = rawName;
             }
             String safeName = new File(decodedName).getName();
+
+            // Prefer visible public Music/SyncWave folder first
+            SavedTrackInfo publicTrack = findPublicSyncWaveTrack(context, safeName);
+            if (publicTrack != null) {
+                try {
+                    InputStream is;
+                    long length = publicTrack.sizeBytes;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        is = context.getContentResolver().openInputStream(publicTrack.uri);
+                    } else {
+                        File f = new File(publicTrack.path);
+                        if (!f.isFile()) {
+                            return jsonError(Response.Status.NOT_FOUND, "Track not found");
+                        }
+                        length = f.length();
+                        is = new FileInputStream(f);
+                    }
+                    if (is == null) {
+                        return jsonError(Response.Status.NOT_FOUND, "Track not found");
+                    }
+                    Response res = newFixedLengthResponse(
+                            Response.Status.OK,
+                            publicTrack.mimeType != null && !publicTrack.mimeType.isEmpty()
+                                    ? publicTrack.mimeType
+                                    : guessMimeType(safeName),
+                            is,
+                            length
+                    );
+                    res.addHeader("Accept-Ranges", "bytes");
+                    res.addHeader("Cache-Control", "no-store");
+                    return res;
+                } catch (IOException e) {
+                    return jsonError(Response.Status.INTERNAL_ERROR, "Failed to read track");
+                }
+            }
+
+            // Legacy fallback: private internal files/music
             File target = new File(musicDir, safeName);
             if (!target.isFile()) {
                 return jsonError(Response.Status.NOT_FOUND, "Track not found");
@@ -1200,18 +1574,14 @@ public class BeatSyncServer extends NanoWSD {
             safeName = "track.mp3";
         }
 
-        File dest = new File(musicDir, safeName);
-        try (InputStream in = new FileInputStream(tempPath);
-             FileOutputStream out = new FileOutputStream(dest)) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
-            }
+        SavedTrackInfo savedTrack;
+        try {
+            savedTrack = saveFileToPublicSyncWave(context, new File(tempPath), safeName);
         } catch (IOException e) {
-            return jsonError(Response.Status.INTERNAL_ERROR, "Failed to save file: " + e.getMessage());
+            return jsonError(Response.Status.INTERNAL_ERROR, "Failed to save file to Music/SyncWave: " + e.getMessage());
         }
 
+        safeName = savedTrack.name;
         String uploadedUrl = "/music/" + safeName;
         boolean selectedImmediately = false;
         boolean queued = false;
@@ -1272,15 +1642,15 @@ public class BeatSyncServer extends NanoWSD {
             return jsonError(Response.Status.BAD_REQUEST, "Please provide a valid http:// or https:// URL.");
         }
 
-        File saved;
+        SavedTrackInfo saved;
         try {
-            saved = downloadAudioWithYtDlp(context, musicDir, url);
+            saved = downloadAudioWithYtDlpToPublic(context, url);
         } catch (Exception e) {
             Log.e(TAG, "Import URL failed", e);
             return jsonError(Response.Status.INTERNAL_ERROR, "Import failed: " + e.getMessage());
         }
 
-        String filename = saved.getName();
+        String filename = saved.name;
         String importedUrl = "/music/" + filename;
         boolean selectedImmediately = false;
         synchronized (stateLock) {
@@ -1339,12 +1709,11 @@ public class BeatSyncServer extends NanoWSD {
         if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
             return jsonError(Response.Status.BAD_REQUEST, "Invalid filename.");
         }
+        boolean deletedPublic = deletePublicSyncWaveTrack(context, safeName);
         File target = new File(musicDir, safeName);
-        if (!target.isFile()) {
+        boolean deletedLegacy = target.isFile() && target.delete();
+        if (!deletedPublic && !deletedLegacy) {
             return jsonError(Response.Status.NOT_FOUND, "Track not found.");
-        }
-        if (!target.delete()) {
-            return jsonError(Response.Status.INTERNAL_ERROR, "Failed to delete track.");
         }
         String targetUrl = "/music/" + safeName;
         boolean queueChanged;

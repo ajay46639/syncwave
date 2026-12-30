@@ -225,7 +225,10 @@
       cursor: pointer;
       transition: background 0.15s, transform 0.08s, opacity 0.15s, border-color 0.15s;
     }
-    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--accent-text);
+    }
     button:active:not(:disabled) { transform: scale(0.97); }
     button:disabled { opacity: 0.52; cursor: not-allowed; }
     button.secondary {
@@ -235,7 +238,8 @@
     }
     button.secondary:hover:not(:disabled) {
       border-color: var(--accent);
-      background: var(--panel-soft);
+      background: var(--accent-soft);
+      color: var(--text);
     }
     button.sync-btn {
       background: var(--green-soft);
@@ -245,6 +249,7 @@
     button.sync-btn:hover:not(:disabled) {
       background: var(--green);
       color: var(--green-text);
+      border-color: var(--green);
     }
     button.icon-btn {
       width: 34px;
@@ -259,7 +264,11 @@
       border: 1px solid var(--panel-border);
       font-size: 0.96rem;
     }
-    button.icon-btn:hover:not(:disabled) { border-color: var(--accent); }
+    button.icon-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
     .invite-btn {
       padding: 6px 10px;
       font-size: 0.76rem;
@@ -424,10 +433,20 @@
       color: var(--muted);
       border: 1px solid var(--panel-border);
     }
+    button.filter-chip:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.filter-chip.active {
       background: var(--accent);
       color: var(--accent-text);
       border-color: var(--accent);
+    }
+    button.filter-chip.active:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--accent-text);
+      border-color: var(--accent-hover);
     }
     .track-list {
       list-style: none;
@@ -486,8 +505,13 @@
       color: var(--text);
       font-weight: 600;
     }
-    button.mini-btn:hover:not(:disabled) { border-color: var(--accent); }
+    button.mini-btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.mini-btn.danger:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.1);
       border-color: var(--danger);
       color: var(--danger);
     }
@@ -500,10 +524,20 @@
       color: var(--muted);
       line-height: 1;
     }
+    button.heart-btn:hover:not(:disabled) {
+      background: var(--heart-soft);
+      border-color: var(--heart);
+      color: var(--heart);
+    }
     button.heart-btn.liked {
       color: var(--heart);
       border-color: var(--heart);
       background: var(--heart-soft);
+    }
+    button.heart-btn.liked:hover:not(:disabled) {
+      background: var(--heart);
+      border-color: var(--heart);
+      color: #ffffff;
     }
     .badge {
       font-size: 0.65rem;
@@ -547,6 +581,7 @@
     .search-result-item:hover:not(:disabled) {
       border-color: var(--green);
       background: var(--green-soft);
+      color: var(--text);
     }
     .search-result-title {
       flex: 1;
@@ -647,6 +682,11 @@
       background: var(--green-soft);
       color: var(--green);
       border: 1px solid var(--green);
+    }
+    button.ready-btn.is-ready:hover:not(:disabled) {
+      background: var(--green);
+      color: var(--green-text);
+      border-color: var(--green);
     }
     .spinner {
       width: 14px;
@@ -968,6 +1008,7 @@
       border: 1px solid var(--panel-border);
     }
     button.mini-ctrl-btn.secondary-icon:hover:not(:disabled) {
+      background: var(--accent-soft);
       border-color: var(--accent);
       color: var(--accent);
     }
@@ -1320,6 +1361,7 @@
     }
     .device-row-head:hover:not(:disabled) {
       background: var(--accent-soft);
+      color: var(--text);
     }
     .device-row-meta {
       display: flex;
@@ -1442,12 +1484,14 @@
     }
     .sheet-action:hover:not(:disabled) {
       background: var(--panel-soft);
+      color: var(--text);
     }
     .sheet-action.danger {
       color: var(--danger);
     }
     .sheet-action.danger:hover:not(:disabled) {
-      background: rgba(220, 38, 38, 0.08);
+      background: rgba(220, 38, 38, 0.1);
+      color: var(--danger);
     }
     .dialog-actions {
       display: flex;
@@ -1468,7 +1512,9 @@
       color: #ffffff;
     }
     button.danger-solid:hover:not(:disabled) {
-      filter: brightness(0.92);
+      background: var(--danger);
+      color: #ffffff;
+      filter: brightness(0.9);
     }
     /* Room Orbit (8D Circular Audio) */
     .orbit-card-head {
@@ -1513,16 +1559,18 @@
       gap: 12px;
     }
     .orbit-radar-wrap {
-      width: 196px;
-      height: 196px;
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    .orbit-radar-svg {
+    .orbit-radar-canvas {
       width: 100%;
       height: 100%;
-      overflow: visible;
+      display: block;
     }
     .orbit-note {
       font-size: 0.76rem;
@@ -1576,55 +1624,140 @@
       color: var(--text);
       border: 1px solid var(--panel-border);
     }
+    button.orbit-toggle-btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     button.orbit-toggle-btn.active {
       background: var(--green);
       color: var(--green-text);
       border-color: var(--green);
     }
+    button.orbit-toggle-btn.active:hover:not(:disabled) {
+      background: var(--green);
+      color: var(--green-text);
+      border-color: var(--green);
+      filter: brightness(0.92);
+    }
 
-    /* Desktop / Wide PC Browser Full-Width Layout (leaves mobile browsers & Android APK untouched) */
+    /* Desktop / Wide PC Browser Layout (screens >= 900px only; mobile & APK untouched) */
     @media (min-width: 900px) {
-      html:not(.native-app) .app-top-bar,
-      html:not(.native-app) .app-scroll,
-      html:not(.native-app) .mini-player-dock,
-      html:not(.native-app) .bottom-nav {
-        max-width: 100%;
-      }
       html:not(.native-app) .app-top-bar {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 12px 20px 6px;
       }
       html:not(.native-app) .app-scroll {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 12px 20px 36px;
+        overflow-x: hidden;
       }
-      html:not(.native-app) .mini-player-dock,
-      html:not(.native-app) .bottom-nav {
+      html:not(.native-app) .bs-room-card {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+      html:not(.native-app) .bs-room-top {
+        flex: 1 1 260px;
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      html:not(.native-app) .bs-room-actions {
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      html:not(.native-app) .bs-room-actions > * {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 8px 18px;
+        white-space: nowrap;
+      }
+      html:not(.native-app) .bs-room-card .upload-status {
+        flex: 1 1 100%;
+        margin-top: 2px;
+      }
+      html:not(.native-app) #tab-beatsync.active {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 16px;
+      }
+      html:not(.native-app) #tab-beatsync > .bs-room-card {
+        grid-column: 1 / -1;
+      }
+      html:not(.native-app) button.ready-btn {
+        width: auto;
+        min-width: 140px;
+        max-width: 220px;
+        padding: 9px 22px;
+      }
+      html:not(.native-app) .controls {
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+      }
+      html:not(.native-app) .controls button {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 0;
+        height: 38px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      html:not(.native-app) .orbit-radar-wrap {
+        max-width: 400px;
+      }
+      html:not(.native-app) #tab-library .track-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+        gap: 10px;
+      }
+      html:not(.native-app) .mini-player-dock {
+        width: 100%;
+        max-width: 100%;
         border-left: none;
         border-right: none;
         border-radius: 0;
       }
       html:not(.native-app) .mini-player-inner {
-        padding-left: 24px;
-        padding-right: 24px;
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 20px;
       }
       html:not(.native-app) .bottom-nav {
-        padding-left: 15vw;
-        padding-right: 15vw;
+        width: 100%;
+        max-width: 100%;
+        height: 56px;
+        border-left: none;
+        border-right: none;
+        padding-left: max(20px, calc((100% - 960px) / 2));
+        padding-right: max(20px, calc((100% - 960px) / 2));
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
       }
-      html:not(.native-app) #tab-beatsync.active {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-        align-items: start;
-        gap: 14px;
-      }
-      html:not(.native-app) #tab-beatsync > .bs-room-card {
-        grid-column: 1 / -1;
-      }
-      html:not(.native-app) #tab-library .track-list {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      html:not(.native-app) .nav-item {
+        flex: 0 0 auto;
+        flex-direction: row;
         gap: 8px;
+        padding: 10px 24px;
+        border-radius: 10px;
+        font-size: 0.86rem;
       }
       html:not(.native-app) .sheet-card {
         max-width: 480px;
@@ -1781,6 +1914,7 @@
               <div>
                 <div id="libraryStorageTotal" class="storage-total">0.00 MB</div>
                 <div id="libraryCount" class="storage-sub">0 songs stored</div>
+                <div id="libraryFolderHint" class="storage-sub" style="margin-top:2px;font-size:0.72rem;opacity:0.85;">Saved in Music/SyncWave</div>
               </div>
               <span id="libraryLikedStat" class="platform-tag">0 liked</span>
             </div>
@@ -1901,7 +2035,7 @@
         </div>
         <div class="orbit-body">
           <div class="orbit-radar-wrap">
-            <svg id="orbitRadarSvg" class="orbit-radar-svg" viewBox="0 0 200 200" aria-label="Room Orbit circular speaker visualizer"></svg>
+            <canvas id="orbitRadarCanvas" class="orbit-radar-canvas" aria-label="Room Orbit circular speaker visualizer"></canvas>
           </div>
           <div id="orbitHintText" class="orbit-note">Arrange 2+ devices in a circle, then tap Start Orbit to sweep sound around the room.</div>
           <div class="orbit-controls-row">
@@ -2666,6 +2800,8 @@
     let ws = null;
     let audioCtx = null;
     let gainNode = null;
+    let analyserNode = null;
+    let analyserFreqData = null;
     let audioUnlocked = false;
     let localStopped = false;
     let myVolume = 100;
@@ -2888,6 +3024,17 @@
         gainNode.gain.value = myMuted ? 0 : myVolume / 100;
         gainNode.connect(audioCtx.destination);
       }
+      if (audioCtx && !analyserNode) {
+        try {
+          analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = 256;
+          analyserNode.smoothingTimeConstant = 0.78;
+          analyserFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+        } catch (e) {
+          analyserNode = null;
+          analyserFreqData = null;
+        }
+      }
       return audioCtx;
     }
 
@@ -2900,10 +3047,26 @@
     };
     let orbitMultiplier = 1.0;
     let orbitRafId = null;
+    let orbitLastFrameMs = 0;
+    let orbitRingRot = 0;
+    let orbitBass = 0;
+    let orbitMid = 0;
+    let orbitHigh = 0;
+    let orbitBassAvg = 0.2;
+    let orbitLastShockMs = 0;
+    let orbitSphereOffsetX = 0;
+    let orbitSphereOffsetY = 0;
+    const orbitShockwaves = [];
+    const orbitTrail = [];
+    let orbitTrailAccum = 0;
+    const ORBIT_BAR_COUNT = 72; // symmetric left/right circular spectrum bars
+    const ORBIT_OUTER_DOT_COUNT = 60;
+    const orbitBarLevels = new Float32Array(ORBIT_BAR_COUNT);
 
     const orbitStatusPillEl = document.getElementById("orbitStatusPill");
     const orbitToggleBtn = document.getElementById("orbitToggleBtn");
-    const orbitRadarSvg = document.getElementById("orbitRadarSvg");
+    const orbitRadarCanvas = document.getElementById("orbitRadarCanvas");
+    const orbitRadarCtx = orbitRadarCanvas ? orbitRadarCanvas.getContext("2d") : null;
     const orbitHintTextEl = document.getElementById("orbitHintText");
     const orbitDirBtn = document.getElementById("orbitDirBtn");
     const orbitSpeedButtons = document.querySelectorAll(".orbit-speed-btn");
@@ -2936,55 +3099,438 @@
       return 0.03 + 0.97 * Math.pow(Math.max(0, Math.cos(dist / 2)), 2);
     }
 
-    function renderOrbitRadar(theta = 0) {
-      if (!orbitRadarSvg) return;
-      const cx = 100;
-      const cy = 100;
-      const r = 68;
+    function hexToRgbTuple(hex) {
+      const raw = String(hex || "").trim().replace("#", "");
+      const norm = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+      if (norm.length !== 6) return [56, 189, 248];
+      return [
+        parseInt(norm.slice(0, 2), 16),
+        parseInt(norm.slice(2, 4), 16),
+        parseInt(norm.slice(4, 6), 16),
+      ];
+    }
+
+    function hexToRgba(colorStr, alpha) {
+      const raw = String(colorStr || "").trim();
+      if (raw.startsWith("#")) {
+        const [r, g, b] = hexToRgbTuple(raw);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+      const m = raw.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
+      return `rgba(56, 189, 248, ${alpha})`;
+    }
+
+    function lerpRgbRgba(rgbA, rgbB, t, alpha) {
+      const k = Math.max(0, Math.min(1, t));
+      const r = Math.round(rgbA[0] + (rgbB[0] - rgbA[0]) * k);
+      const g = Math.round(rgbA[1] + (rgbB[1] - rgbA[1]) * k);
+      const b = Math.round(rgbA[2] + (rgbB[2] - rgbA[2]) * k);
+      return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+    }
+
+    function bandAverage(arr, startBin, endBin) {
+      const lo = Math.max(0, startBin);
+      const hi = Math.min(arr.length - 1, endBin);
+      if (hi < lo) return 0;
+      let sum = 0;
+      for (let i = lo; i <= hi; i++) sum += arr[i];
+      return sum / ((hi - lo + 1) * 255);
+    }
+
+    function sampleAudioBands(timeSec) {
+      let targetBass = 0;
+      let targetMid = 0;
+      let targetHigh = 0;
+      const playingNow = Boolean(
+        isSourcePlaying && !localStopped && analyserNode && analyserFreqData &&
+        audioCtx && audioCtx.state === "running"
+      );
+
+      if (playingNow) {
+        try {
+          analyserNode.getByteFrequencyData(analyserFreqData);
+          targetBass = bandAverage(analyserFreqData, 0, 5);
+          targetMid = bandAverage(analyserFreqData, 6, 28);
+          targetHigh = bandAverage(analyserFreqData, 29, 80);
+        } catch (e) {
+          targetBass = 0;
+          targetMid = 0;
+          targetHigh = 0;
+        }
+      }
+
+      if (!playingNow || (targetBass + targetMid + targetHigh) < 0.025) {
+        targetBass = 0.09 + 0.07 * (0.5 + 0.5 * Math.sin(timeSec * 1.9));
+        targetMid = 0.07 + 0.05 * (0.5 + 0.5 * Math.sin(timeSec * 2.5 + 1.1));
+        targetHigh = 0.06 + 0.04 * (0.5 + 0.5 * Math.sin(timeSec * 3.3 + 2.0));
+      }
+
+      const rate = playingNow ? 0.36 : 0.1;
+      orbitBass += (targetBass - orbitBass) * rate;
+      orbitMid += (targetMid - orbitMid) * rate;
+      orbitHigh += (targetHigh - orbitHigh) * rate;
+      return { playingNow, bass: orbitBass, mid: orbitMid, high: orbitHigh };
+    }
+
+    function renderOrbitRadar(theta = 0, nowMs = performance.now()) {
+      if (!orbitRadarCanvas || !orbitRadarCtx) return;
+      const rect = orbitRadarCanvas.getBoundingClientRect();
+      const size = Math.max(0, Math.round(rect.width));
+      if (size < 40) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const targetW = Math.round(size * dpr);
+      const targetH = Math.round(size * dpr);
+      if (orbitRadarCanvas.width !== targetW || orbitRadarCanvas.height !== targetH) {
+        orbitRadarCanvas.width = targetW;
+        orbitRadarCanvas.height = targetH;
+      }
+
+      const ctx = orbitRadarCtx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const cs = getComputedStyle(document.documentElement);
+      const accent = cs.getPropertyValue("--accent").trim() || (isDark ? "#38bdf8" : "#0369a1");
+      const green = cs.getPropertyValue("--green").trim() || (isDark ? "#10b981" : "#047857");
+      const greenText = cs.getPropertyValue("--green-text").trim() || "#ffffff";
+      const panel = cs.getPropertyValue("--panel").trim() || (isDark ? "#121926" : "#ffffff");
+      const border = cs.getPropertyValue("--panel-border").trim() || (isDark ? "#263349" : "#d7dde6");
+      const text = cs.getPropertyValue("--text").trim() || (isDark ? "#f1f5f9" : "#0f172a");
+      const muted = cs.getPropertyValue("--muted").trim() || (isDark ? "#94a3b8" : "#475569");
+
+      // Inspired by the subwoofer radial spectrum references (electric cyan / indigo / magenta / emerald)
+      const colCyan = isDark ? [56, 189, 248] : [3, 105, 161];
+      const colIndigo = isDark ? [129, 140, 248] : [79, 70, 229];
+      const colAccentPeak = isDark ? [236, 72, 153] : [5, 150, 105]; // neon pink peaks in dark, emerald in light
+      const colEmerald = isDark ? [16, 185, 129] : [4, 120, 87];
+
+      const dt = orbitLastFrameMs > 0 ? Math.min(0.08, (nowMs - orbitLastFrameMs) / 1000) : 0.016;
+      const frameScale = dt * 60;
+      orbitLastFrameMs = nowMs;
+      const timeSec = nowMs / 1000;
+      const { playingNow, bass, mid, high } = sampleAudioBands(timeSec);
+
       const order = Array.isArray(orbitState.order) ? orbitState.order : [];
       const n = order.length;
       const active = Boolean(orbitState.enabled && n >= 2);
       const byId = new Map(syncedDevices.map((d) => [String(d.id), d]));
 
-      let html = `
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--panel-border)" stroke-width="2" stroke-dasharray="4 4" />
-        <circle cx="${cx}" cy="${cy}" r="18" fill="var(--accent-soft)" />
-        <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">8D</text>
-      `;
+      const cx = size / 2;
+      const cy = size / 2;
+      const roomR = size * 0.35;
+      const innerPathR = roomR * 0.52;
 
+      orbitRingRot += dt * (playingNow ? (0.28 + high * 0.45) : 0.14);
+
+      // Glide subwoofer core between center (OFF) and inner orbit path near active device (ON)
+      const targetOffX = active ? (0.52 * Math.sin(theta)) : 0;
+      const targetOffY = active ? (-0.52 * Math.cos(theta)) : 0;
+      const followRate = 1 - Math.exp(-dt * 9.0);
+      orbitSphereOffsetX += (targetOffX - orbitSphereOffsetX) * followRate;
+      orbitSphereOffsetY += (targetOffY - orbitSphereOffsetY) * followRate;
+
+      const coreX = cx + orbitSphereOffsetX * roomR;
+      const coreY = cy + orbitSphereOffsetY * roomR;
+
+      const speakerBaseR = size * (active ? 0.105 : 0.145);
+      const kickPump = 1 + bass * (playingNow ? 0.19 : 0.07);
+      const rimR = speakerBaseR * kickPump;
+      const barMaxLen = size * (active ? 0.088 : 0.128);
+      const barBaseR = rimR + 4;
+      const outerDotR = barBaseR + barMaxLen * 0.78 + bass * 8 + 7;
+
+      // Orbit comet trail
       if (active) {
-        const bx = cx + r * Math.sin(theta);
-        const by = cy - r * Math.cos(theta);
-        html += `
-          <line x1="${cx}" y1="${cy}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="var(--green)" stroke-width="2" stroke-opacity="0.55" />
-          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="10" fill="var(--green)" fill-opacity="0.22" />
-          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5" fill="var(--green)" />
-        `;
+        orbitTrailAccum += dt;
+        if (orbitTrailAccum >= 0.032) {
+          orbitTrailAccum = 0;
+          orbitTrail.unshift({ x: coreX, y: coreY });
+          if (orbitTrail.length > 12) orbitTrail.pop();
+        }
+      } else if (orbitTrail.length) {
+        orbitTrail.length = 0;
       }
 
+      // Beat-triggered bass shockwave rings
+      orbitBassAvg += (bass - orbitBassAvg) * 0.08;
+      if (playingNow && bass > Math.max(0.4, orbitBassAvg + 0.13) && (nowMs - orbitLastShockMs) >= 210) {
+        orbitLastShockMs = nowMs;
+        orbitShockwaves.push({
+          x: coreX,
+          y: coreY,
+          r: rimR + 2,
+          alpha: 0.75,
+          mix: Math.min(1, bass * 1.15),
+        });
+        if (orbitShockwaves.length > 6) orbitShockwaves.shift();
+      }
+
+      // 1. Subtle room perimeter ring + 12 ticks + inner orbit track
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, roomR, 0, Math.PI * 2);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const innerT = roomR - (i % 3 === 0 ? 7 : 4);
+        const outerT = roomR + (i % 3 === 0 ? 4 : 2);
+        ctx.beginPath();
+        ctx.moveTo(cx + innerT * Math.sin(a), cy - innerT * Math.cos(a));
+        ctx.lineTo(cx + outerT * Math.sin(a), cy - outerT * Math.cos(a));
+        ctx.strokeStyle = hexToRgba(muted, i % 3 === 0 ? 0.42 : 0.2);
+        ctx.lineWidth = i % 3 === 0 ? 1.5 : 1;
+        ctx.stroke();
+      }
+
+      if (active) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerPathR, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(green, 0.15);
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(muted, 0.32);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 2. Orbit comet tail
+      if (active && orbitTrail.length > 1) {
+        for (let i = orbitTrail.length - 1; i >= 1; i--) {
+          const pt = orbitTrail[i];
+          const frac = 1 - i / orbitTrail.length;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 1.2 + frac * (2.6 + bass * 1.4), 0, Math.PI * 2);
+          ctx.fillStyle = lerpRgbRgba(colCyan, colEmerald, frac, frac * (0.38 + bass * 0.22));
+          ctx.fill();
+        }
+      }
+
+      // 3. Glowing radial tether beam to active device node
+      if (active) {
+        order.forEach((sid, idx) => {
+          const strength = computeOrbitMultiplierForDevice(sid, theta);
+          if (strength < 0.4) return;
+          const angle = (idx / n) * Math.PI * 2;
+          const dx = cx + roomR * Math.sin(angle);
+          const dy = cy - roomR * Math.cos(angle);
+          const tGrad = ctx.createLinearGradient(coreX, coreY, dx, dy);
+          tGrad.addColorStop(0, lerpRgbRgba(colCyan, colAccentPeak, bass, Math.min(0.65, (strength - 0.3) * 0.85)));
+          tGrad.addColorStop(1, hexToRgba(green, Math.min(0.75, strength * 0.65)));
+          ctx.beginPath();
+          ctx.moveTo(coreX, coreY);
+          ctx.lineTo(dx, dy);
+          ctx.strokeStyle = tGrad;
+          ctx.lineWidth = 1.2 + strength * 1.5;
+          ctx.stroke();
+        });
+      }
+
+      // 4. Expanding bass-hit shockwave rings
+      for (let i = orbitShockwaves.length - 1; i >= 0; i--) {
+        const sw = orbitShockwaves[i];
+        sw.r += 2.8 * frameScale;
+        sw.alpha -= 0.024 * frameScale;
+        if (sw.alpha <= 0.01) {
+          orbitShockwaves.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, sw.mix, sw.alpha);
+        ctx.lineWidth = 1.3 + sw.alpha * 1.8;
+        ctx.stroke();
+      }
+
+      // 5. Soft radial neon glow halo behind subwoofer spectrum plate
+      const haloR = barBaseR + barMaxLen * (1.05 + bass * 0.35);
+      const halo = ctx.createRadialGradient(coreX, coreY, rimR * 0.3, coreX, coreY, haloR);
+      halo.addColorStop(0, lerpRgbRgba(colIndigo, colCyan, 0.5, isDark ? (0.3 + bass * 0.2) : (0.16 + bass * 0.14)));
+      halo.addColorStop(0.55, lerpRgbRgba(colCyan, colAccentPeak, bass * 0.6, isDark ? (0.14 + mid * 0.1) : (0.07 + mid * 0.06)));
+      halo.addColorStop(1, lerpRgbRgba(colIndigo, colCyan, 0, 0));
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = halo;
+      ctx.fill();
+
+      // 6. Outer crisp rotating dotted ring (inspired by Videezy circular equalizer references)
+      for (let i = 0; i < ORBIT_OUTER_DOT_COUNT; i++) {
+        const frac = i / ORBIT_OUTER_DOT_COUNT;
+        const ang = frac * Math.PI * 2 + orbitRingRot;
+        const sparkle = high * (0.35 + 0.65 * Math.abs(Math.sin(i * 17.3 + timeSec * 12)));
+        const dx = coreX + outerDotR * Math.cos(ang);
+        const dy = coreY + outerDotR * Math.sin(ang);
+        const dr = 0.9 + sparkle * 1.05 + (i % 5 === 0 ? 0.55 : 0);
+        const da = Math.min(1, (i % 5 === 0 ? 0.6 : 0.28) + sparkle * 0.45);
+        ctx.beginPath();
+        ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+        ctx.fillStyle = lerpRgbRgba(colCyan, colIndigo, frac, da);
+        ctx.fill();
+      }
+
+      // 7. Symmetric 360° Radial Equalizer Spectrum Bars (72 rounded bars mirrored left/right)
+      const hasBins = Boolean(playingNow && analyserFreqData && analyserFreqData.length >= 64);
+      const half = ORBIT_BAR_COUNT / 2;
+      ctx.save();
+      ctx.lineCap = "round";
+      const barWidth = Math.max(2.0, (2 * Math.PI * barBaseR) / ORBIT_BAR_COUNT * 0.52);
+      ctx.lineWidth = barWidth;
+
+      for (let i = 0; i < ORBIT_BAR_COUNT; i++) {
+        // Mirror around top->bottom so both sides bounce symmetrically like a pro subwoofer visualizer
+        const mirrorIdx = i < half ? i : (ORBIT_BAR_COUNT - 1 - i);
+        const freqFrac = mirrorIdx / Math.max(1, half - 1);
+        let rawVal = 0;
+        if (hasBins) {
+          // Emphasize bass & lower-mid punchy sweep around the ring
+          const binIdx = Math.min(analyserFreqData.length - 1, Math.floor(Math.pow(freqFrac, 1.35) * 62));
+          rawVal = analyserFreqData[binIdx] / 255;
+        } else {
+          rawVal = 0.1 + 0.08 * Math.sin(freqFrac * Math.PI * 4 - timeSec * 2.8) + 0.06 * Math.sin(i * 0.55 + timeSec * 1.9);
+        }
+        // Fast attack, smooth decay for punchy Trap-Nation bar motion
+        const prev = orbitBarLevels[i];
+        const smoothed = rawVal > prev ? prev + (rawVal - prev) * 0.58 : prev + (rawVal - prev) * 0.22;
+        orbitBarLevels[i] = smoothed;
+
+        const barLen = 3.5 + Math.pow(Math.max(0, smoothed), 1.15) * barMaxLen;
+        const ang = (i / ORBIT_BAR_COUNT) * Math.PI * 2 - Math.PI / 2;
+        const x1 = coreX + barBaseR * Math.cos(ang);
+        const y1 = coreY + barBaseR * Math.sin(ang);
+        const x2 = coreX + (barBaseR + barLen) * Math.cos(ang);
+        const y2 = coreY + (barBaseR + barLen) * Math.sin(ang);
+
+        // Smooth color sweep around circle: cyan -> indigo -> pink/emerald peak
+        let c1;
+        if (freqFrac < 0.5) {
+          c1 = lerpRgbRgba(colCyan, colIndigo, freqFrac * 2, Math.min(1, 0.72 + smoothed * 0.28));
+        } else {
+          c1 = lerpRgbRgba(colIndigo, colAccentPeak, (freqFrac - 0.5) * 2, Math.min(1, 0.72 + smoothed * 0.28));
+        }
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = c1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 8. Concentric Subwoofer Speaker Cone Core (outer surround, cone shading, pulsing bass ring & dust cap)
+      // Outer surround rubber rim
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, rimR, 0, Math.PI * 2);
+      const rimGrad = ctx.createRadialGradient(coreX, coreY, rimR * 0.72, coreX, coreY, rimR);
+      rimGrad.addColorStop(0, isDark ? "#0b1220" : "#1e293b");
+      rimGrad.addColorStop(0.65, isDark ? "#1e293b" : "#334155");
+      rimGrad.addColorStop(1, isDark ? "#334155" : "#0f172a");
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.0 + bass * 1.4;
+      ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, bass, 0.75 + bass * 0.25);
+      ctx.stroke();
+
+      // Inner recessed speaker cone
+      const coneR = rimR * 0.78;
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, coneR, 0, Math.PI * 2);
+      const coneGrad = ctx.createRadialGradient(coreX - coneR * 0.2, coreY - coneR * 0.2, coneR * 0.08, coreX, coreY, coneR);
+      coneGrad.addColorStop(0, isDark ? "#1e293b" : "#334155");
+      coneGrad.addColorStop(0.7, isDark ? "#0f172a" : "#1e293b");
+      coneGrad.addColorStop(1, isDark ? "#020617" : "#0f172a");
+      ctx.fillStyle = coneGrad;
+      ctx.fill();
+
+      // Thin glowing mid-cone bass ring
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, coneR * (0.72 + mid * 0.06), 0, Math.PI * 2);
+      ctx.strokeStyle = lerpRgbRgba(colIndigo, colCyan, 0.5, 0.45 + bass * 0.45);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Pulsing center dust-cap ring (like the glowing red/cyan inner ring in the reference!)
+      const capR = coneR * (0.44 + bass * 0.14);
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, capR, 0, Math.PI * 2);
+      const capGrad = ctx.createRadialGradient(coreX, coreY, capR * 0.15, coreX, coreY, capR);
+      capGrad.addColorStop(0, isDark ? "#0f172a" : "#1e293b");
+      capGrad.addColorStop(1, isDark ? "#020617" : "#0f172a");
+      ctx.fillStyle = capGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.4 + bass * 1.8;
+      ctx.strokeStyle = lerpRgbRgba(colCyan, colAccentPeak, Math.min(1, bass * 1.1), 0.92);
+      ctx.stroke();
+
+      // Crisp centered "8D" badge inside the woofer dust cap
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${active ? 10 : 12.5}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillStyle = lerpRgbRgba([226, 232, 240], isDark ? [56, 189, 248] : [255, 255, 255], bass * 0.5, 0.95);
+      ctx.fillText("8D", coreX, coreY + 0.5);
+
+      // 9. Device nodes & non-clipping perimeter badges synced to GainNode weight
       order.forEach((sid, idx) => {
         const dev = byId.get(String(sid));
         const label = dev ? dev.label : `Device #${sid}`;
-        const shortName = label.length > 9 ? label.slice(0, 8) + "…" : label;
+        const maxChars = size >= 360 ? 13 : 10;
+        const shortName = label.length > maxChars ? label.slice(0, maxChars - 1) + "…" : label;
         const angle = (idx / Math.max(1, n)) * Math.PI * 2;
-        const x = cx + r * Math.sin(angle);
-        const y = cy - r * Math.cos(angle);
+        const x = cx + roomR * Math.sin(angle);
+        const y = cy - roomR * Math.cos(angle);
         const strength = active ? computeOrbitMultiplierForDevice(sid, theta) : 0.25;
         const isSelf = String(sid) === String(myClientId);
-        const fill = active ? (strength > 0.55 ? "var(--green)" : "var(--panel)") : "var(--panel)";
-        const stroke = isSelf ? "var(--accent)" : (active && strength > 0.55 ? "var(--green)" : "var(--panel-border)");
-        const ly = y < cy ? y - 16 : y + 21;
+        const isHot = active && strength > 0.55;
+        const nodeR = (size >= 360 ? 13.5 : 12) + (active ? strength * 4.5 : 0);
 
-        const numFill = active && strength > 0.55 ? "var(--green-text)" : "var(--text)";
+        if (active && strength > 0.25) {
+          ctx.beginPath();
+          ctx.arc(x, y, nodeR + 3 + strength * 6 + bass * 5, 0, Math.PI * 2);
+          ctx.strokeStyle = hexToRgba(green, Math.min(0.85, strength * (0.5 + bass * 0.35)));
+          ctx.lineWidth = 1.4 + strength * 1.4;
+          ctx.stroke();
 
-        html += `
-          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + strength * 4).toFixed(1)}" fill="${fill}" fill-opacity="${active ? (0.4 + strength * 0.6).toFixed(2) : "1"}" stroke="${stroke}" stroke-width="${isSelf ? 2.5 : 1.5}" />
-          <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${numFill}">${idx + 1}</text>
-          <text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelf ? 700 : 500}" fill="${isSelf ? "var(--accent)" : "var(--muted)"}">${shortName.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
-        `;
+          ctx.beginPath();
+          ctx.arc(x, y, nodeR + 4 + strength * 4, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(green, Math.max(0, (strength - 0.3) * (0.26 + bass * 0.16)));
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.arc(x, y, nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = isHot ? green : panel;
+        ctx.fill();
+        ctx.lineWidth = isSelf ? 2.6 : 1.7;
+        ctx.strokeStyle = isSelf ? accent : (isHot ? green : border);
+        ctx.stroke();
+
+        ctx.font = `700 ${size >= 360 ? 12 : 11}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillStyle = isHot ? greenText : text;
+        ctx.fillText(String(idx + 1), x, y + 0.5);
+
+        const labelOffset = nodeR + 15;
+        let lx = cx + (roomR + labelOffset) * Math.sin(angle);
+        let ly = cy - (roomR + labelOffset) * Math.cos(angle);
+        if (Math.abs(Math.sin(angle)) < 0.25) {
+          lx = x;
+          ly = Math.cos(angle) > 0 ? y - nodeR - 14 : y + nodeR + 15;
+        }
+        ctx.font = `${isSelf ? "700" : "500"} ${size >= 360 ? 11.5 : 10.5}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        const measured = ctx.measureText(shortName).width;
+        const padX = measured / 2 + 6;
+        lx = Math.max(padX, Math.min(size - padX, lx));
+        ly = Math.max(12, Math.min(size - 12, ly));
+        ctx.fillStyle = isSelf ? accent : muted;
+        ctx.fillText(shortName, lx, ly);
       });
-
-      orbitRadarSvg.innerHTML = html;
     }
 
     function renderOrbitControls() {
@@ -3060,28 +3606,37 @@
       renderOrbitRadar(active ? computeOrbitBeamAngle() : 0);
     }
 
-    function stopOrbitLoop() {
-      if (orbitRafId !== null) {
-        cancelAnimationFrame(orbitRafId);
-        orbitRafId = null;
+    function ensureOrbitLoopRunning() {
+      if (orbitRafId === null) {
+        orbitLastFrameMs = performance.now();
+        orbitRafId = requestAnimationFrame(runOrbitFrame);
       }
+    }
+
+    function stopOrbitLoop() {
+      // Keep the 3D sphere breathing calmly; only reset gain curve when orbit turns OFF.
       if (orbitMultiplier !== 1.0) {
         orbitMultiplier = 1.0;
         applyLocalGain();
       }
+      ensureOrbitLoopRunning();
     }
 
-    function runOrbitFrame() {
+    function runOrbitFrame(nowMs) {
       const n = (orbitState.order || []).length;
-      if (!orbitState.enabled || n < 2) {
-        stopOrbitLoop();
-        renderOrbitRadar(0);
-        return;
+      const active = Boolean(orbitState.enabled && n >= 2);
+      if (active) {
+        const theta = computeOrbitBeamAngle();
+        orbitMultiplier = computeOrbitMultiplierForDevice(myClientId, theta);
+        applyLocalGain();
+        if (!document.hidden) renderOrbitRadar(theta, nowMs);
+      } else {
+        if (orbitMultiplier !== 1.0) {
+          orbitMultiplier = 1.0;
+          applyLocalGain();
+        }
+        if (!document.hidden) renderOrbitRadar(0, nowMs);
       }
-      const theta = computeOrbitBeamAngle();
-      orbitMultiplier = computeOrbitMultiplierForDevice(myClientId, theta);
-      applyLocalGain();
-      renderOrbitRadar(theta);
       orbitRafId = requestAnimationFrame(runOrbitFrame);
     }
 
@@ -3096,13 +3651,13 @@
       };
       renderOrbitControls();
       if (orbitState.enabled && orbitState.order.length >= 2) {
-        if (orbitRafId === null) {
-          orbitRafId = requestAnimationFrame(runOrbitFrame);
-        }
+        ensureOrbitLoopRunning();
       } else {
         stopOrbitLoop();
       }
     }
+
+    ensureOrbitLoopRunning();
 
     if (orbitToggleBtn) {
       orbitToggleBtn.addEventListener("click", () => {
@@ -3123,6 +3678,38 @@
     let soloMode = false;
     let soloUrl = null;
     let soloName = null;
+
+    function startSingleSourceAt(buffer, startCtxTime, offsetSeconds) {
+      if (!audioCtx || !buffer || offsetSeconds >= buffer.duration) return false;
+      stopCurrentSource();
+      applyLocalGain();
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(gainNode || audioCtx.destination);
+      if (analyserNode) {
+        try { src.connect(analyserNode); } catch (e) {}
+      }
+      src.start(startCtxTime, offsetSeconds);
+      sourceNode = src;
+      scheduledStartCtxTime = startCtxTime;
+      scheduledStartOffsetSec = offsetSeconds;
+      isSourcePlaying = true;
+      src.onended = () => {
+        if (sourceNode === src) {
+          const finishedUrl = activeBufferUrl;
+          sourceNode = null;
+          scheduledStartCtxTime = null;
+          isSourcePlaying = false;
+          awaitingRecalibrateApply = false;
+          setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
+          syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
+          if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
+            ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
+          }
+        }
+      };
+      return true;
+    }
 
     function applyLocalGain() {
       const baseGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
@@ -4079,33 +4666,8 @@
         return;
       }
 
-      const src = ctx.createBufferSource();
-      src.buffer = activeBuffer;
-      ensureAudioContext();
-      applyLocalGain();
-      src.connect(gainNode || ctx.destination);
-      src.start(startCtxTime, offsetSeconds);
-
-      sourceNode = src;
-      scheduledStartCtxTime = startCtxTime;
-      scheduledStartOffsetSec = offsetSeconds;
-      isSourcePlaying = true;
+      if (!startSingleSourceAt(activeBuffer, startCtxTime, offsetSeconds)) return;
       syncNativePlaybackNotification(title, true);
-
-      src.onended = () => {
-        if (sourceNode === src) {
-          const finishedUrl = activeBufferUrl;
-          sourceNode = null;
-          scheduledStartCtxTime = null;
-          isSourcePlaying = false;
-          awaitingRecalibrateApply = false;
-          setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
-          syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
-          if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
-            ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
-          }
-        }
-      };
       updatePlaybackUI();
     }
 
@@ -4248,29 +4810,7 @@
           const currentTrackPosSec = scheduledStartOffsetSec + (nowCtx - scheduledStartCtxTime);
           const liveOffset = Math.max(0, currentTrackPosSec + deltaSec);
           if (liveOffset < activeBuffer.duration) {
-            stopCurrentSource();
-            const src = audioCtx.createBufferSource();
-            src.buffer = activeBuffer;
-            applyLocalGain();
-            src.connect(gainNode || audioCtx.destination);
-            src.start(nowCtx, liveOffset);
-            sourceNode = src;
-            scheduledStartCtxTime = nowCtx;
-            scheduledStartOffsetSec = liveOffset;
-            isSourcePlaying = true;
-            src.onended = () => {
-              if (sourceNode === src) {
-                const finishedUrl = activeBufferUrl;
-                sourceNode = null;
-                scheduledStartCtxTime = null;
-                isSourcePlaying = false;
-                setSyncStatus(cachedQueue.length > 0 ? "Loading next queued song..." : "Track finished");
-                syncNativePlaybackNotification(roomState ? roomState.track_name : "SyncWave", false);
-                if (!localStopped && finishedUrl && ws && ws.readyState === WebSocket.OPEN && roomState && roomState.is_playing) {
-                  ws.send(JSON.stringify({ type: "track_ended", track_url: finishedUrl }));
-                }
-              }
-            };
+            startSingleSourceAt(activeBuffer, nowCtx, liveOffset);
           }
         } else {
           // Still inside future 2.5s countdown -> shift scheduled start time directly

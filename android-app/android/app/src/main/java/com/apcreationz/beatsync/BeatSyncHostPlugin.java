@@ -126,14 +126,19 @@ public class BeatSyncHostPlugin extends Plugin {
         final String hostUrl = uploadToHostUrl != null ? uploadToHostUrl.trim().replaceAll("/+$", "") : "";
 
         executor.execute(() -> {
+            File jobDir = new File(BeatSyncServer.getTempDownloadDir(getContext()), "job_" + System.currentTimeMillis());
             try {
-                File musicDir = BeatSyncServer.getPermanentMusicDir(getContext());
-                File saved = BeatSyncServer.downloadAudioWithYtDlp(getContext(), musicDir, targetUrl);
+                File tempFile = BeatSyncServer.downloadAudioWithYtDlp(getContext(), jobDir, targetUrl);
+                BeatSyncServer.SavedTrackInfo saved = BeatSyncServer.saveFileToPublicSyncWave(
+                        getContext(),
+                        tempFile,
+                        tempFile.getName()
+                );
                 boolean uploaded = false;
 
                 if (!hostUrl.isEmpty() && (hostUrl.startsWith("http://") || hostUrl.startsWith("https://"))) {
                     if (serverInstance == null || !hostUrl.equals(serverInstance.getLanUrl())) {
-                        uploaded = uploadFileToHost(hostUrl + "/api/upload", saved);
+                        uploaded = uploadFileToHost(hostUrl + "/api/upload", tempFile);
                     }
                 }
 
@@ -143,12 +148,16 @@ public class BeatSyncHostPlugin extends Plugin {
 
                 JSObject ret = new JSObject();
                 ret.put("status", "ok");
-                ret.put("name", saved.getName());
-                ret.put("path", saved.getAbsolutePath());
+                ret.put("name", saved.name);
+                ret.put("path", saved.path);
+                ret.put("uri", saved.uri != null ? saved.uri.toString() : "");
+                ret.put("folder", "Music/SyncWave");
                 ret.put("uploaded", uploaded);
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("Local import failed: " + e.getMessage(), e);
+            } finally {
+                BeatSyncServer.deleteRecursively(jobDir);
             }
         });
     }
