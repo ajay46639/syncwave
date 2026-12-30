@@ -349,6 +349,13 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
     if not HAS_STEM_SPLITTER:
         raise RuntimeError("demucs-onnx is not installed. Run setup_stems.bat on your laptop host.")
 
+    import gc
+    import numpy as np
+    import onnxruntime as ort
+    from demucs_onnx._audio import load_audio, resample_to_native, write_wav
+    from demucs_onnx._hub import MODEL_REGISTRY, download_single_model
+    from demucs_onnx.inference import N_CHANNELS, N_SAMPLES, SAMPLE_RATE, _make_transition_window
+
     output_dir.mkdir(parents=True, exist_ok=True)
     stem_folder_name = input_path.stem
     tmp_dir = output_dir / "_tmp"
@@ -356,45 +363,162 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
         shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    exe = shutil.which("demucs-onnx")
-    if exe:
-        cmd = [exe, "separate", str(input_path), str(tmp_dir)]
-    else:
-        cmd = [sys.executable, "-m", "demucs_onnx", "separate", str(input_path), str(tmp_dir)]
-
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        err_msg = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
-        raise RuntimeError(f"Stem separation failed: {err_msg[-300:]}")
-
     has_ffmpeg = shutil.which("ffmpeg") is not None
-    result_map: Dict[str, str] = {}
-    for stem in STEM_NAMES:
-        matches = list(tmp_dir.rglob(f"{stem}.*"))
-        if not matches:
-            matches = [p for p in tmp_dir.rglob("*") if p.is_file() and stem in p.stem.lower() and p.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac"}]
-        if not matches:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            raise RuntimeError(f"Expected stem '{stem}' was not produced by demucs-onnx.")
-        src = matches[0]
-        if has_ffmpeg:
-            dest = output_dir / f"{stem}.m4a"
-            conv = subprocess.run(
-                ["ffmpeg", "-y", "-i", str(src), "-c:a", "aac", "-b:a", "128k", str(dest)],
+
+    # Always use the lighter single-file htdemucs model (never the 4-model htdemucs_ft bag)
+    # to keep memory usage strictly under 2-3 GB on 8 GB laptops.
+    target_model = "htdemucs"
+    model_sources = MODEL_REGISTRY[target_model].sources
+
+    session = None
+    mix = None
+    out = None
+    weight = None
+    window = None
+    chunk = None
+    x = None
+    raw_stems = None
+    audio_out = None
+    tmp_wav_input: Optional[Path] = None
+
+    try:
+        try:
+            model_path = download_single_model(target_model, precision="fp16weights")
+        except Exception:
+            model_path = download_single_model(target_model, precision="fp32")
+
+        sess_options = ort.SessionOptions()
+        sess_options.enable_cpu_mem_arena = False
+        sess_options.enable_mem_pattern = False
+        sess_options.intra_op_num_threads = max(1, min(2, (os.cpu_count() or 2) // 2))
+        sess_options.inter_op_num_threads = 1
+        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+
+        session = ort.InferenceSession(
+            str(model_path),
+            sess_options=sess_options,
+            providers=["CPUExecutionProvider"],
+        )
+
+        # Decode input strictly as float32 stereo at the model's 44.1 kHz sample rate.
+        try:
+            mix, native_sr = load_audio(input_path, target_sr=SAMPLE_RATE)
+        except Exception:
+            if not has_ffmpeg:
+                raise
+            tmp_wav_input = tmp_dir / "_input_44k.wav"
+            dec = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(input_path),
+                    "-ac", "2", "-ar", str(SAMPLE_RATE),
+                    "-c:a", "pcm_f32le", str(tmp_wav_input),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            if conv.returncode == 0 and dest.is_file():
-                result_map[stem] = f"/music/stems/{stem_folder_name}/{dest.name}"
-                continue
-        dest_fallback = output_dir / f"{stem}{src.suffix.lower()}"
-        shutil.move(str(src), str(dest_fallback))
-        result_map[stem] = f"/music/stems/{stem_folder_name}/{dest_fallback.name}"
+            if dec.returncode != 0 or not tmp_wav_input.is_file():
+                err = (dec.stderr or dec.stdout or "ffmpeg decode failed").strip()
+                raise RuntimeError(f"Could not decode audio for stem splitting: {err[-240:]}")
+            mix, native_sr = load_audio(tmp_wav_input, target_sr=SAMPLE_RATE)
 
-    shutil.rmtree(tmp_dir, ignore_errors=True)
-    return result_map
+        mix = np.ascontiguousarray(mix, dtype=np.float32)
+        if mix.ndim != 2 or mix.shape[0] != N_CHANNELS:
+            raise RuntimeError(f"Expected stereo audio (2, samples), got shape {mix.shape}")
+
+        # Chunked overlap-add inference: one fixed 7.8s (343980-sample) float32 segment at a time.
+        total_len = mix.shape[1]
+        overlap = N_SAMPLES // 4  # ~1.95s overlap with triangular crossfade
+        stride = N_SAMPLES - overlap
+        n_chunks = max(1, (total_len + stride - 1) // stride)
+
+        window = _make_transition_window(N_SAMPLES).astype(np.float32, copy=False)
+        out = {
+            stem: np.zeros((N_CHANNELS, total_len), dtype=np.float32)
+            for stem in STEM_NAMES
+        }
+        weight = np.zeros(total_len, dtype=np.float32)
+
+        for i in range(n_chunks):
+            start = i * stride
+            end = min(start + N_SAMPLES, total_len)
+            chunk_len = end - start
+            chunk = mix[:, start:end]
+            if chunk_len < N_SAMPLES:
+                chunk = np.pad(
+                    chunk,
+                    ((0, 0), (0, N_SAMPLES - chunk_len)),
+                    mode="constant",
+                )
+            x = np.ascontiguousarray(chunk[np.newaxis, ...], dtype=np.float32)
+            w = window[:chunk_len]
+
+            raw_stems = session.run(["stems"], {"mix": x})[0][0]
+            for stem in STEM_NAMES:
+                row = model_sources.index(stem)
+                out[stem][:, start:end] += np.asarray(raw_stems[row, :, :chunk_len], dtype=np.float32) * w
+
+            weight[start:end] += w
+            del chunk, x, raw_stems
+            chunk = None
+            x = None
+            raw_stems = None
+
+        # Release input audio and ONNX session before writing/encoding stems.
+        del mix, window
+        mix = None
+        window = None
+        del session
+        session = None
+        gc.collect()
+
+        np.maximum(weight, np.float32(1e-8), out=weight)
+
+        result_map: Dict[str, str] = {}
+        for stem in STEM_NAMES:
+            stem_arr = out.pop(stem)
+            stem_arr /= weight
+            audio_out = (
+                resample_to_native(stem_arr, SAMPLE_RATE, native_sr)
+                if native_sr != SAMPLE_RATE
+                else stem_arr
+            )
+            audio_out = np.ascontiguousarray(audio_out, dtype=np.float32)
+            if audio_out is not stem_arr:
+                del stem_arr
+
+            wav_path = tmp_dir / f"{stem}.wav"
+            write_wav(wav_path, audio_out, native_sr)
+            del audio_out
+            audio_out = None
+
+            if has_ffmpeg:
+                dest = output_dir / f"{stem}.m4a"
+                conv = subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(wav_path), "-c:a", "aac", "-b:a", "128k", str(dest)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if conv.returncode == 0 and dest.is_file():
+                    wav_path.unlink(missing_ok=True)
+                    result_map[stem] = f"/music/stems/{stem_folder_name}/{dest.name}"
+                    continue
+
+            dest_fallback = output_dir / f"{stem}.wav"
+            shutil.move(str(wav_path), str(dest_fallback))
+            result_map[stem] = f"/music/stems/{stem_folder_name}/{dest_fallback.name}"
+
+        return result_map
+    finally:
+        try:
+            from demucs_onnx.inference import session_pool
+            session_pool().clear()
+        except Exception:
+            pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        del session, mix, out, weight, window, chunk, x, raw_stems, audio_out, tmp_wav_input
+        gc.collect()
 
 
 def list_tracks() -> List[dict]:
