@@ -140,6 +140,25 @@ CLIENT_HEARTBEAT_TIMEOUT_MS = 20000.0
 STEM_NAMES = ("vocals", "drums", "bass", "other")
 VALID_STEMS = ("full",) + STEM_NAMES
 
+
+def normalize_stems(raw_stems=None, fallback_single: Optional[str] = None) -> List[str]:
+    items: List[str] = []
+    if isinstance(raw_stems, (list, tuple, set)):
+        items = [str(s).strip().lower() for s in raw_stems if isinstance(s, str)]
+    elif isinstance(raw_stems, str):
+        items = [raw_stems.strip().lower()]
+    elif isinstance(fallback_single, str):
+        items = [fallback_single.strip().lower()]
+
+    if "full" in items:
+        return ["full"]
+
+    selected = {s for s in items if s in STEM_NAMES}
+    if not selected or len(selected) == len(STEM_NAMES):
+        return ["full"]
+
+    return [s for s in STEM_NAMES if s in selected]
+
 try:
     HAS_STEM_SPLITTER = importlib.util.find_spec("demucs_onnx") is not None
 except Exception:
@@ -289,7 +308,7 @@ class RoomState:
                     "latency_offset_ms": c.get("latency_offset_ms", 0),
                     "volume": c.get("volume", 100),
                     "muted": bool(c.get("muted", False)),
-                    "stem": c.get("stem", "full"),
+                    "stems": normalize_stems(c.get("stems")),
                     "ready": bool(self.track_url and c.get("ready_for") == self.track_url),
                 }
             )
@@ -382,6 +401,7 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
     tmp_wav_input: Optional[Path] = None
 
     try:
+        print(f"[stems] Loading {target_model} for {input_path.name}...", flush=True)
         try:
             model_path = download_single_model(target_model, precision="fp16weights")
         except Exception:
@@ -439,6 +459,14 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
         }
         weight = np.zeros(total_len, dtype=np.float32)
 
+        t_start = time.perf_counter()
+        print(
+            f"[stems] Running {n_chunks} chunk(s) "
+            f"({total_len / SAMPLE_RATE:.1f}s @ {SAMPLE_RATE} Hz, float32, "
+            f"{sess_options.intra_op_num_threads} thread(s))...",
+            flush=True,
+        )
+
         for i in range(n_chunks):
             start = i * stride
             end = min(start + N_SAMPLES, total_len)
@@ -453,6 +481,7 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
             x = np.ascontiguousarray(chunk[np.newaxis, ...], dtype=np.float32)
             w = window[:chunk_len]
 
+            print(f"[stems] Chunk {i + 1}/{n_chunks} running...", flush=True)
             raw_stems = session.run(["stems"], {"mix": x})[0][0]
             for stem in STEM_NAMES:
                 row = model_sources.index(stem)
@@ -463,6 +492,7 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
             chunk = None
             x = None
             raw_stems = None
+            print(f"[stems] Chunk {i + 1}/{n_chunks} done ({time.perf_counter() - t_start:.1f}s)", flush=True)
 
         # Release input audio and ONNX session before writing/encoding stems.
         del mix, window
@@ -509,6 +539,7 @@ def _split_stems_sync(input_path: Path, output_dir: Path, model: str = "htdemucs
             shutil.move(str(wav_path), str(dest_fallback))
             result_map[stem] = f"/music/stems/{stem_folder_name}/{dest_fallback.name}"
 
+        print(f"[stems] Saved stems to {output_dir}", flush=True)
         return result_map
     finally:
         try:
@@ -1056,7 +1087,7 @@ async def websocket_endpoint(ws: WebSocket):
         "latency_offset_ms": 0,
         "volume": 100,
         "muted": False,
-        "stem": "full",
+        "stems": ["full"],
     }
     await ws.send_text(
         json.dumps(
@@ -1188,9 +1219,11 @@ async def websocket_endpoint(ws: WebSocket):
                             await broadcast(state.to_sync_summary_payload())
 
             elif msg_type == "set_device_stem":
-                stem = str(msg.get("stem", "full")).strip().lower()
-                if stem not in VALID_STEMS:
+                raw_stems = msg.get("stems")
+                raw_single = msg.get("stem")
+                if raw_stems is None and raw_single is None:
                     continue
+                normalized_stems = normalize_stems(raw_stems, raw_single)
                 target_id = msg.get("target_device_id")
                 target_client = None
                 if target_id is None:
@@ -1203,12 +1236,12 @@ async def websocket_endpoint(ws: WebSocket):
                     if tid is not None:
                         target_client = next((c for c in state.clients.values() if c["id"] == tid), None)
                 if target_client is not None:
-                    target_client["stem"] = stem
+                    target_client["stems"] = normalized_stems
                     await broadcast(
                         {
-                            "type": "device_stem_updated",
-                            "target_device_id": target_client["id"],
-                            "stem": stem,
+                            "type": "device_stems_updated",
+                            "device_id": target_client["id"],
+                            "stems": normalized_stems,
                         }
                     )
                     await broadcast(state.to_sync_summary_payload())

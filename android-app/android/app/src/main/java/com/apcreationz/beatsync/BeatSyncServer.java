@@ -40,10 +40,12 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,9 +65,54 @@ public class BeatSyncServer extends NanoWSD {
     private static final Set<String> ALLOWED_EXTS = new HashSet<>(Arrays.asList(
             ".mp3", ".wav", ".ogg", ".opus", ".m4a", ".flac", ".aac", ".webm"
     ));
+    private static final List<String> STEM_NAMES = Arrays.asList("vocals", "drums", "bass", "other");
     private static final List<String> YT_DLP_FALLBACK_EXTS = Arrays.asList(
             ".m4a", ".mp3", ".webm", ".opus", ".ogg"
     );
+
+    private static List<String> normalizeStems(JSONArray rawStems, String fallbackSingle) {
+        Set<String> selected = new LinkedHashSet<>();
+        boolean sawFull = false;
+        if (rawStems != null) {
+            for (int i = 0; i < rawStems.length(); i++) {
+                String s = rawStems.optString(i, "").trim().toLowerCase(Locale.ROOT);
+                if ("full".equals(s)) {
+                    sawFull = true;
+                    break;
+                }
+                if (STEM_NAMES.contains(s)) {
+                    selected.add(s);
+                }
+            }
+        } else if (fallbackSingle != null) {
+            String s = fallbackSingle.trim().toLowerCase(Locale.ROOT);
+            if ("full".equals(s)) {
+                sawFull = true;
+            } else if (STEM_NAMES.contains(s)) {
+                selected.add(s);
+            }
+        }
+
+        if (sawFull || selected.isEmpty() || selected.size() == STEM_NAMES.size()) {
+            return Collections.singletonList("full");
+        }
+        List<String> ordered = new ArrayList<>();
+        for (String name : STEM_NAMES) {
+            if (selected.contains(name)) {
+                ordered.add(name);
+            }
+        }
+        return ordered;
+    }
+
+    private static JSONArray stemsToJsonArray(List<String> stems) {
+        JSONArray arr = new JSONArray();
+        List<String> safe = (stems == null || stems.isEmpty()) ? Collections.singletonList("full") : stems;
+        for (String s : safe) {
+            arr.put(s);
+        }
+        return arr;
+    }
 
     private static class ClientInfo {
         final int id;
@@ -76,6 +123,7 @@ public class BeatSyncServer extends NanoWSD {
         volatile int latencyOffsetMs = 0;
         volatile int volume = 100;
         volatile boolean muted = false;
+        volatile List<String> stems = Collections.singletonList("full");
         volatile long lastSeenMs = System.currentTimeMillis();
 
         ClientInfo(int id, String label) {
@@ -897,6 +945,7 @@ public class BeatSyncServer extends NanoWSD {
                     d.put("latency_offset_ms", info.latencyOffsetMs);
                     d.put("volume", info.volume);
                     d.put("muted", info.muted);
+                    d.put("stems", stemsToJsonArray(info.stems));
                     d.put("ready", trackUrl != null && trackUrl.equals(info.readyFor));
                     devices.put(d);
                 } catch (JSONException ignored) {
@@ -1656,6 +1705,41 @@ public class BeatSyncServer extends NanoWSD {
                         if (updated) {
                             broadcastText(buildSyncSummaryPayload());
                         }
+                    }
+                } else if ("set_device_stem".equals(type)) {
+                    JSONArray rawStems = msg.optJSONArray("stems");
+                    String rawSingle = msg.has("stem") && !msg.isNull("stem") ? msg.optString("stem", null) : null;
+                    if (rawStems == null && rawSingle == null) {
+                        return;
+                    }
+                    List<String> normalized = normalizeStems(rawStems, rawSingle);
+                    ClientInfo target = null;
+                    synchronized (stateLock) {
+                        if (!msg.has("target_device_id") || msg.isNull("target_device_id")) {
+                            target = sender;
+                        } else {
+                            int targetId = msg.optInt("target_device_id", -1);
+                            for (ClientInfo c : clients.values()) {
+                                if (c.id == targetId) {
+                                    target = c;
+                                    break;
+                                }
+                            }
+                        }
+                        if (target != null) {
+                            target.stems = normalized;
+                        }
+                    }
+                    if (target != null) {
+                        JSONObject evt = new JSONObject();
+                        try {
+                            evt.put("type", "device_stems_updated");
+                            evt.put("device_id", target.id);
+                            evt.put("stems", stemsToJsonArray(normalized));
+                        } catch (JSONException ignored) {
+                        }
+                        broadcastText(evt.toString());
+                        broadcastText(buildSyncSummaryPayload());
                     }
                 } else if ("set_orbit".equals(type)) {
                     synchronized (stateLock) {
