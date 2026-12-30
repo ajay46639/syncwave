@@ -1466,6 +1466,117 @@
     button.danger-solid:hover:not(:disabled) {
       filter: brightness(0.92);
     }
+    /* Room Orbit (8D Circular Audio) */
+    .orbit-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .orbit-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .orbit-title-wrap h3 {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .orbit-status-pill {
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .orbit-status-pill.active {
+      color: var(--green);
+      border-color: var(--green);
+      background: var(--green-soft);
+    }
+    .orbit-body {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .orbit-radar-wrap {
+      width: 196px;
+      height: 196px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .orbit-radar-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .orbit-note {
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.4;
+    }
+    .orbit-controls-row {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+    .orbit-order-list {
+      width: 100%;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .orbit-order-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: var(--panel-soft);
+      border: 1px solid var(--panel-border);
+      font-size: 0.8rem;
+    }
+    .orbit-order-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .orbit-order-btns {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    button.orbit-toggle-btn {
+      padding: 6px 12px;
+      font-size: 0.76rem;
+      border-radius: 999px;
+      background: var(--panel-soft);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+    }
+    button.orbit-toggle-btn.active {
+      background: var(--green);
+      color: var(--green-text);
+      border-color: var(--green);
+    }
   </style>
 </head>
 <body>
@@ -1720,6 +1831,30 @@
           <span id="devicesHeaderCount" class="queue-count">1 online</span>
         </div>
         <ul id="deviceList" class="device-list"></ul>
+      </div>
+
+      <div class="card">
+        <div class="orbit-card-head">
+          <div class="orbit-title-wrap">
+            <h3>Room Orbit (8D)</h3>
+            <span id="orbitStatusPill" class="orbit-status-pill">OFF</span>
+          </div>
+          <button id="orbitToggleBtn" type="button" class="orbit-toggle-btn">Start Orbit</button>
+        </div>
+        <div class="orbit-body">
+          <div class="orbit-radar-wrap">
+            <svg id="orbitRadarSvg" class="orbit-radar-svg" viewBox="0 0 200 200" aria-label="Room Orbit circular speaker visualizer"></svg>
+          </div>
+          <div id="orbitHintText" class="orbit-note">Arrange 2+ devices in a circle, then tap Start Orbit to sweep sound around the room.</div>
+          <div class="orbit-controls-row">
+            <button type="button" class="filter-chip orbit-speed-btn" data-period="4">4s</button>
+            <button type="button" class="filter-chip orbit-speed-btn active" data-period="8">8s</button>
+            <button type="button" class="filter-chip orbit-speed-btn" data-period="12">12s</button>
+            <button type="button" class="filter-chip orbit-speed-btn" data-period="16">16s</button>
+            <button id="orbitDirBtn" type="button" class="filter-chip">↻ CW</button>
+          </div>
+          <ul id="orbitOrderList" class="orbit-order-list"></ul>
+        </div>
       </div>
     </section>
 
@@ -2598,13 +2733,245 @@
       return audioCtx;
     }
 
+    let orbitState = {
+      enabled: false,
+      period_sec: 8,
+      direction: "cw",
+      start_server_ms: 0,
+      order: [],
+    };
+    let orbitMultiplier = 1.0;
+    let orbitRafId = null;
+
+    const orbitStatusPillEl = document.getElementById("orbitStatusPill");
+    const orbitToggleBtn = document.getElementById("orbitToggleBtn");
+    const orbitRadarSvg = document.getElementById("orbitRadarSvg");
+    const orbitHintTextEl = document.getElementById("orbitHintText");
+    const orbitDirBtn = document.getElementById("orbitDirBtn");
+    const orbitSpeedButtons = document.querySelectorAll(".orbit-speed-btn");
+    const orbitOrderListEl = document.getElementById("orbitOrderList");
+
+    function sendOrbitUpdate(patch) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "set_orbit", ...patch }));
+      }
+    }
+
+    function computeOrbitBeamAngle() {
+      const period = Math.max(2, Number(orbitState.period_sec) || 8);
+      const startMs = Number(orbitState.start_server_ms) || 0;
+      const elapsedSec = Math.max(0, (estimatedServerNowMs() - startMs) / 1000.0);
+      let phase = (elapsedSec / period) % 1;
+      if (orbitState.direction === "ccw") phase = (1 - phase) % 1;
+      return phase * Math.PI * 2;
+    }
+
+    function computeOrbitMultiplierForDevice(deviceId, theta) {
+      const order = Array.isArray(orbitState.order) ? orbitState.order : [];
+      const n = order.length;
+      if (!orbitState.enabled || n < 2) return 1.0;
+      const idx = order.indexOf(String(deviceId));
+      if (idx < 0) return 1.0;
+      const devAngle = (idx / n) * Math.PI * 2;
+      const dist = Math.abs(Math.atan2(Math.sin(theta - devAngle), Math.cos(theta - devAngle)));
+      // Equal-power smooth spatial sweep with subtle ambient floor
+      return 0.03 + 0.97 * Math.pow(Math.max(0, Math.cos(dist / 2)), 2);
+    }
+
+    function renderOrbitRadar(theta = 0) {
+      if (!orbitRadarSvg) return;
+      const cx = 100;
+      const cy = 100;
+      const r = 68;
+      const order = Array.isArray(orbitState.order) ? orbitState.order : [];
+      const n = order.length;
+      const active = Boolean(orbitState.enabled && n >= 2);
+      const byId = new Map(syncedDevices.map((d) => [String(d.id), d]));
+
+      let html = `
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--panel-border)" stroke-width="2" stroke-dasharray="4 4" />
+        <circle cx="${cx}" cy="${cy}" r="18" fill="var(--accent-soft)" />
+        <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">8D</text>
+      `;
+
+      if (active) {
+        const bx = cx + r * Math.sin(theta);
+        const by = cy - r * Math.cos(theta);
+        html += `
+          <line x1="${cx}" y1="${cy}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="var(--green)" stroke-width="2" stroke-opacity="0.55" />
+          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="10" fill="var(--green)" fill-opacity="0.22" />
+          <circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5" fill="var(--green)" />
+        `;
+      }
+
+      order.forEach((sid, idx) => {
+        const dev = byId.get(String(sid));
+        const label = dev ? dev.label : `Device #${sid}`;
+        const shortName = label.length > 9 ? label.slice(0, 8) + "…" : label;
+        const angle = (idx / Math.max(1, n)) * Math.PI * 2;
+        const x = cx + r * Math.sin(angle);
+        const y = cy - r * Math.cos(angle);
+        const strength = active ? computeOrbitMultiplierForDevice(sid, theta) : 0.25;
+        const isSelf = String(sid) === String(myClientId);
+        const fill = active ? (strength > 0.55 ? "var(--green)" : "var(--panel)") : "var(--panel)";
+        const stroke = isSelf ? "var(--accent)" : (active && strength > 0.55 ? "var(--green)" : "var(--panel-border)");
+        const ly = y < cy ? y - 16 : y + 21;
+
+        html += `
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + strength * 4).toFixed(1)}" fill="${fill}" fill-opacity="${active ? (0.35 + strength * 0.65).toFixed(2) : "1"}" stroke="${stroke}" stroke-width="${isSelf ? 2.5 : 1.5}" />
+          <text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${idx + 1}</text>
+          <text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isSelf ? 700 : 500}" fill="${isSelf ? "var(--accent)" : "var(--muted)"}">${shortName.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
+        `;
+      });
+
+      orbitRadarSvg.innerHTML = html;
+    }
+
+    function renderOrbitControls() {
+      const n = (orbitState.order || []).length;
+      const active = Boolean(orbitState.enabled && n >= 2);
+      if (orbitToggleBtn) {
+        orbitToggleBtn.classList.toggle("active", Boolean(orbitState.enabled));
+        orbitToggleBtn.textContent = orbitState.enabled ? "Stop Orbit" : "Start Orbit";
+      }
+      if (orbitStatusPillEl) {
+        orbitStatusPillEl.classList.toggle("active", active);
+        const dirLabel = orbitState.direction === "ccw" ? "CCW" : "CW";
+        orbitStatusPillEl.textContent = active
+          ? `${Math.round(orbitState.period_sec)}s ${dirLabel}`
+          : (orbitState.enabled ? "Need 2+" : "OFF");
+      }
+      if (orbitDirBtn) {
+        orbitDirBtn.textContent = orbitState.direction === "ccw" ? "↺ CCW" : "↻ CW";
+      }
+      orbitSpeedButtons.forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.period) === Math.round(orbitState.period_sec));
+      });
+      if (orbitHintTextEl) {
+        orbitHintTextEl.textContent = active
+          ? `Sweeping sound ${orbitState.direction === "ccw" ? "counter-clockwise" : "clockwise"} every ${Math.round(orbitState.period_sec)}s across ${n} devices.`
+          : "Arrange 2+ devices in a circle, then tap Start Orbit to sweep sound around the room.";
+      }
+
+      if (orbitOrderListEl) {
+        const byId = new Map(syncedDevices.map((d) => [String(d.id), d]));
+        orbitOrderListEl.innerHTML = "";
+        (orbitState.order || []).forEach((sid, idx, arr) => {
+          const dev = byId.get(String(sid));
+          const label = dev ? dev.label : `Device #${sid}`;
+          const li = document.createElement("li");
+          li.className = "orbit-order-item";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "orbit-order-name";
+          nameSpan.textContent = `${idx + 1}. ${label}${String(sid) === String(myClientId) ? " (You)" : ""}`;
+          li.appendChild(nameSpan);
+
+          if (arr.length > 1) {
+            const btns = document.createElement("div");
+            btns.className = "orbit-order-btns";
+            const upBtn = document.createElement("button");
+            upBtn.type = "button";
+            upBtn.className = "mini-btn";
+            upBtn.textContent = "↑";
+            upBtn.disabled = idx === 0;
+            upBtn.onclick = () => {
+              const nextOrder = [...arr];
+              [nextOrder[idx - 1], nextOrder[idx]] = [nextOrder[idx], nextOrder[idx - 1]];
+              sendOrbitUpdate({ order: nextOrder });
+            };
+            const dnBtn = document.createElement("button");
+            dnBtn.type = "button";
+            dnBtn.className = "mini-btn";
+            dnBtn.textContent = "↓";
+            dnBtn.disabled = idx === arr.length - 1;
+            dnBtn.onclick = () => {
+              const nextOrder = [...arr];
+              [nextOrder[idx], nextOrder[idx + 1]] = [nextOrder[idx + 1], nextOrder[idx]];
+              sendOrbitUpdate({ order: nextOrder });
+            };
+            btns.appendChild(upBtn);
+            btns.appendChild(dnBtn);
+            li.appendChild(btns);
+          }
+          orbitOrderListEl.appendChild(li);
+        });
+      }
+      renderOrbitRadar(active ? computeOrbitBeamAngle() : 0);
+    }
+
+    function stopOrbitLoop() {
+      if (orbitRafId !== null) {
+        cancelAnimationFrame(orbitRafId);
+        orbitRafId = null;
+      }
+      if (orbitMultiplier !== 1.0) {
+        orbitMultiplier = 1.0;
+        applyLocalGain();
+      }
+    }
+
+    function runOrbitFrame() {
+      const n = (orbitState.order || []).length;
+      if (!orbitState.enabled || n < 2) {
+        stopOrbitLoop();
+        renderOrbitRadar(0);
+        return;
+      }
+      const theta = computeOrbitBeamAngle();
+      orbitMultiplier = computeOrbitMultiplierForDevice(myClientId, theta);
+      applyLocalGain();
+      renderOrbitRadar(theta);
+      orbitRafId = requestAnimationFrame(runOrbitFrame);
+    }
+
+    function applyOrbitState(nextOrbit) {
+      if (!nextOrbit || typeof nextOrbit !== "object") return;
+      orbitState = {
+        enabled: Boolean(nextOrbit.enabled),
+        period_sec: Number(nextOrbit.period_sec) || 8,
+        direction: nextOrbit.direction === "ccw" ? "ccw" : "cw",
+        start_server_ms: Number(nextOrbit.start_server_ms) || 0,
+        order: Array.isArray(nextOrbit.order) ? nextOrbit.order.map(String) : [],
+      };
+      renderOrbitControls();
+      if (orbitState.enabled && orbitState.order.length >= 2) {
+        if (orbitRafId === null) {
+          orbitRafId = requestAnimationFrame(runOrbitFrame);
+        }
+      } else {
+        stopOrbitLoop();
+      }
+    }
+
+    if (orbitToggleBtn) {
+      orbitToggleBtn.addEventListener("click", () => {
+        sendOrbitUpdate({ enabled: !orbitState.enabled });
+      });
+    }
+    orbitSpeedButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sendOrbitUpdate({ period_sec: Number(btn.dataset.period) || 8 });
+      });
+    });
+    if (orbitDirBtn) {
+      orbitDirBtn.addEventListener("click", () => {
+        sendOrbitUpdate({ direction: orbitState.direction === "ccw" ? "cw" : "ccw" });
+      });
+    }
+
+    let soloMode = false;
+    let soloUrl = null;
+    let soloName = null;
+
     function applyLocalGain() {
-      const targetGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
+      const baseGain = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
+      const targetGain = soloMode ? baseGain : baseGain * orbitMultiplier;
       if (typeof soloAudio !== "undefined" && soloAudio) {
-        soloAudio.volume = targetGain;
+        soloAudio.volume = baseGain;
       }
       if (!gainNode || !audioCtx) return;
-      try { gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.015); }
+      try { gainNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.022); }
       catch (e) { gainNode.gain.value = targetGain; }
     }
 
@@ -2855,9 +3222,6 @@
     // True Solo Local Playback (Library clicks play locally without affecting BeatSync room)
     const soloAudio = new Audio();
     soloAudio.preload = "auto";
-    let soloMode = false;
-    let soloUrl = null;
-    let soloName = null;
 
     function stopSoloAudio() {
       soloMode = false;
@@ -3372,6 +3736,9 @@
             applyLocalGain();
           }
           renderDevicesList();
+          renderOrbitControls();
+        } else if (msg.type === "orbit_updated") {
+          applyOrbitState(msg.orbit);
         } else if (msg.type === "pong") {
           const recvMs = nowMs();
           const sendMs = msg.client_send_ms;
@@ -3427,6 +3794,9 @@
           if (Array.isArray(msg.queue)) {
             cachedQueue = msg.queue;
             renderQueue();
+          }
+          if (msg.orbit) {
+            applyOrbitState(msg.orbit);
           }
           updateRoomCounts(msg);
           applyRoomState(msg);

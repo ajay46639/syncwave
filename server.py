@@ -108,6 +108,7 @@ async def _heartbeat_pruner_loop():
                     pass
             await broadcast(state.to_clients_payload())
             await broadcast(state.to_sync_summary_payload())
+            await broadcast(state.to_orbit_payload())
             await maybe_trigger_all_ready_autoplay()
 
 
@@ -157,6 +158,38 @@ class RoomState:
         self.queue: List[dict] = []
         self._next_queue_id: int = 1
         self._next_client_id: int = 1
+        self.orbit: dict = {
+            "enabled": False,
+            "period_sec": 8,
+            "direction": "cw",
+            "start_server_ms": 0.0,
+            "order": [],
+        }
+
+    def sync_orbit_order(self) -> None:
+        connected_ids = [str(c["id"]) for c in self.clients.values()]
+        connected_set = set(connected_ids)
+        new_order = [cid for cid in self.orbit.get("order", []) if cid in connected_set]
+        for cid in connected_ids:
+            if cid not in new_order:
+                new_order.append(cid)
+        self.orbit["order"] = new_order
+
+    def to_orbit_dict(self) -> dict:
+        self.sync_orbit_order()
+        return {
+            "enabled": bool(self.orbit.get("enabled", False)),
+            "period_sec": float(self.orbit.get("period_sec", 8)),
+            "direction": "ccw" if self.orbit.get("direction") == "ccw" else "cw",
+            "start_server_ms": float(self.orbit.get("start_server_ms", 0.0)),
+            "order": list(self.orbit.get("order", [])),
+        }
+
+    def to_orbit_payload(self) -> dict:
+        return {
+            "type": "orbit_updated",
+            "orbit": self.to_orbit_dict(),
+        }
 
     def get_current_position_sec(self, at_server_ms: Optional[float] = None) -> float:
         now = at_server_ms if at_server_ms is not None else server_now_ms()
@@ -269,6 +302,7 @@ class RoomState:
             "force_sync": force_sync,
             "auto_play_pending": self.auto_play_pending,
             "queue": self.queue,
+            "orbit": self.to_orbit_dict(),
         }
 
 
@@ -743,6 +777,7 @@ async def websocket_endpoint(ws: WebSocket):
     await ws.send_text(json.dumps(state.to_payload()))
     await broadcast(state.to_clients_payload())
     await broadcast(state.to_sync_summary_payload())
+    await broadcast(state.to_orbit_payload())
 
     try:
         while True:
@@ -878,6 +913,37 @@ async def websocket_endpoint(ws: WebSocket):
                     target_client["label"] = final_label
                     target_client["name"] = final_label
                     await broadcast(state.to_sync_summary_payload())
+
+            elif msg_type == "set_orbit":
+                if "enabled" in msg:
+                    was_enabled = bool(state.orbit.get("enabled", False))
+                    next_enabled = bool(msg.get("enabled"))
+                    state.orbit["enabled"] = next_enabled
+                    if next_enabled and not was_enabled:
+                        state.orbit["start_server_ms"] = server_now_ms()
+                    elif not next_enabled:
+                        state.orbit["start_server_ms"] = 0.0
+                if "period_sec" in msg:
+                    try:
+                        p = float(msg.get("period_sec", 8))
+                        state.orbit["period_sec"] = max(2.0, min(30.0, p))
+                    except (TypeError, ValueError):
+                        pass
+                if "direction" in msg:
+                    d = str(msg.get("direction", "cw")).lower()
+                    state.orbit["direction"] = "ccw" if d == "ccw" else "cw"
+                if "order" in msg and isinstance(msg.get("order"), list):
+                    connected_set = {str(c["id"]) for c in state.clients.values()}
+                    requested = []
+                    for entry in msg["order"]:
+                        sid = str(entry)
+                        if sid in connected_set and sid not in requested:
+                            requested.append(sid)
+                    state.orbit["order"] = requested
+                state.sync_orbit_order()
+                if state.orbit.get("enabled") and not state.orbit.get("start_server_ms"):
+                    state.orbit["start_server_ms"] = server_now_ms()
+                await broadcast(state.to_orbit_payload())
 
             elif msg_type == "select_track":
                 url = msg.get("url")
@@ -1025,11 +1091,13 @@ async def websocket_endpoint(ws: WebSocket):
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
         await broadcast(state.to_sync_summary_payload())
+        await broadcast(state.to_orbit_payload())
         await maybe_trigger_all_ready_autoplay()
     except Exception:
         state.clients.pop(ws, None)
         await broadcast(state.to_clients_payload())
         await broadcast(state.to_sync_summary_payload())
+        await broadcast(state.to_orbit_payload())
         await maybe_trigger_all_ready_autoplay()
 
 

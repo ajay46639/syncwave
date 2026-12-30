@@ -156,6 +156,11 @@ public class BeatSyncServer extends NanoWSD {
     private double anchorPositionSec = 0.0;
     private int nextQueueId = 1;
     private int nextClientId = 1;
+    private boolean orbitEnabled = false;
+    private double orbitPeriodSec = 8.0;
+    private String orbitDirection = "cw";
+    private double orbitStartServerMs = 0.0;
+    private final List<String> orbitOrder = new ArrayList<>();
 
     public BeatSyncServer(Context context, int port) {
         super("0.0.0.0", port);
@@ -197,6 +202,7 @@ public class BeatSyncServer extends NanoWSD {
                 }
                 broadcastText(buildClientsPayload());
                 broadcastText(buildSyncSummaryPayload());
+                broadcastText(buildOrbitPayload());
                 maybeTriggerAllReadyAutoplay();
             }
         }, 5, 5, TimeUnit.SECONDS);
@@ -741,6 +747,59 @@ public class BeatSyncServer extends NanoWSD {
         return arr;
     }
 
+    private void syncOrbitOrderLocked() {
+        List<String> connected = new ArrayList<>();
+        Set<String> connectedSet = new HashSet<>();
+        for (ClientInfo info : clients.values()) {
+            String sid = String.valueOf(info.id);
+            connected.add(sid);
+            connectedSet.add(sid);
+        }
+        List<String> cleaned = new ArrayList<>();
+        for (String sid : orbitOrder) {
+            if (connectedSet.contains(sid) && !cleaned.contains(sid)) {
+                cleaned.add(sid);
+            }
+        }
+        for (String sid : connected) {
+            if (!cleaned.contains(sid)) {
+                cleaned.add(sid);
+            }
+        }
+        orbitOrder.clear();
+        orbitOrder.addAll(cleaned);
+    }
+
+    private JSONObject buildOrbitJsonLocked() {
+        syncOrbitOrderLocked();
+        JSONObject orbit = new JSONObject();
+        JSONArray orderArr = new JSONArray();
+        for (String sid : orbitOrder) {
+            orderArr.put(sid);
+        }
+        try {
+            orbit.put("enabled", orbitEnabled);
+            orbit.put("period_sec", orbitPeriodSec);
+            orbit.put("direction", "ccw".equals(orbitDirection) ? "ccw" : "cw");
+            orbit.put("start_server_ms", orbitStartServerMs);
+            orbit.put("order", orderArr);
+        } catch (JSONException ignored) {
+        }
+        return orbit;
+    }
+
+    private String buildOrbitPayload() {
+        synchronized (stateLock) {
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("type", "orbit_updated");
+                obj.put("orbit", buildOrbitJsonLocked());
+            } catch (JSONException ignored) {
+            }
+            return obj.toString();
+        }
+    }
+
     private String buildStatePayload(boolean forceSync) {
         synchronized (stateLock) {
             int total = clients.size();
@@ -767,6 +826,7 @@ public class BeatSyncServer extends NanoWSD {
                 obj.put("force_sync", forceSync);
                 obj.put("auto_play_pending", autoPlayPending);
                 obj.put("queue", buildQueueArrayLocked());
+                obj.put("orbit", buildOrbitJsonLocked());
             } catch (JSONException ignored) {
             }
             return obj.toString();
@@ -1408,6 +1468,7 @@ public class BeatSyncServer extends NanoWSD {
             }
             broadcastText(buildClientsPayload());
             broadcastText(buildSyncSummaryPayload());
+            broadcastText(buildOrbitPayload());
         }
 
         @Override
@@ -1415,6 +1476,7 @@ public class BeatSyncServer extends NanoWSD {
             clients.remove(this);
             broadcastText(buildClientsPayload());
             broadcastText(buildSyncSummaryPayload());
+            broadcastText(buildOrbitPayload());
             maybeTriggerAllReadyAutoplay();
         }
 
@@ -1573,6 +1635,49 @@ public class BeatSyncServer extends NanoWSD {
                             broadcastText(buildSyncSummaryPayload());
                         }
                     }
+                } else if ("set_orbit".equals(type)) {
+                    synchronized (stateLock) {
+                        if (msg.has("enabled") && !msg.isNull("enabled")) {
+                            boolean wasEnabled = orbitEnabled;
+                            orbitEnabled = msg.optBoolean("enabled", false);
+                            if (orbitEnabled && !wasEnabled) {
+                                orbitStartServerMs = nowMs();
+                            } else if (!orbitEnabled) {
+                                orbitStartServerMs = 0.0;
+                            }
+                        }
+                        if (msg.has("period_sec") && !msg.isNull("period_sec")) {
+                            double p = msg.optDouble("period_sec", 8.0);
+                            if (!Double.isNaN(p) && !Double.isInfinite(p)) {
+                                orbitPeriodSec = Math.max(2.0, Math.min(30.0, p));
+                            }
+                        }
+                        if (msg.has("direction") && !msg.isNull("direction")) {
+                            String dir = msg.optString("direction", "cw").toLowerCase(Locale.ROOT);
+                            orbitDirection = "ccw".equals(dir) ? "ccw" : "cw";
+                        }
+                        JSONArray orderArr = msg.optJSONArray("order");
+                        if (orderArr != null) {
+                            Set<String> connectedSet = new HashSet<>();
+                            for (ClientInfo c : clients.values()) {
+                                connectedSet.add(String.valueOf(c.id));
+                            }
+                            List<String> requested = new ArrayList<>();
+                            for (int i = 0; i < orderArr.length(); i++) {
+                                String sid = String.valueOf(orderArr.opt(i));
+                                if (connectedSet.contains(sid) && !requested.contains(sid)) {
+                                    requested.add(sid);
+                                }
+                            }
+                            orbitOrder.clear();
+                            orbitOrder.addAll(requested);
+                        }
+                        syncOrbitOrderLocked();
+                        if (orbitEnabled && orbitStartServerMs <= 0.0) {
+                            orbitStartServerMs = nowMs();
+                        }
+                    }
+                    broadcastText(buildOrbitPayload());
                 } else if ("select_track".equals(type)) {
                     String url = msg.optString("url", null);
                     String name = msg.optString("name", null);
@@ -1780,6 +1885,7 @@ public class BeatSyncServer extends NanoWSD {
             clients.remove(this);
             broadcastText(buildClientsPayload());
             broadcastText(buildSyncSummaryPayload());
+            broadcastText(buildOrbitPayload());
             maybeTriggerAllReadyAutoplay();
         }
     }
