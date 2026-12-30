@@ -26,7 +26,7 @@
 
 ## Download Android App (APK)
 
-- **Latest Release (`v2.7.0`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.28 MB)*
+- **Latest Release (`v2.7.0`):** [Download Latest APK from GitHub Releases](https://github.com/ajay46639/syncwave/releases/latest) *(108.65 MB)*
 - **Host & Join directly inside the app:** The Android APK includes an embedded NanoHTTPD/NanoWSD host server (**Host Room** — no PC or Termux needed!) and forces all host/LAN/QR URLs to open right inside the app's WebView (never kicking out to Chrome).
 - **No app required for guests:** Anyone on the same Wi-Fi can simply scan the QR code with their normal phone camera and join right in their browser.
 - **Installing the APK:**
