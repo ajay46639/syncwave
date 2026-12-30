@@ -1,6 +1,6 @@
 {
   "appId": "com.apcreationz.beatsync",
-  "appName": "BeatSync",
+  "appName": "SyncWave",
   "webDir": "www",
   "server": {
     "cleartext": true,
