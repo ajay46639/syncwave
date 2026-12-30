@@ -22,6 +22,12 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDL;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
@@ -168,14 +174,152 @@ public class MainActivity extends BridgeActivity {
             return prefs.getString("last_host_url", "");
         }
 
-        private void notifyQrError(String message) {
+        @JavascriptInterface
+        public String getLocalBaseUrl() {
+            return "http://127.0.0.1:" + BeatSyncServer.getActiveBoundPort();
+        }
+
+        @JavascriptInterface
+        public void downloadToPhoneAsync(String url, String uploadToHostUrl) {
+            final String targetUrl = url != null ? url.trim() : "";
+            final String hostUrl = uploadToHostUrl != null ? uploadToHostUrl.trim().replaceAll("/+$", "") : "";
+            if (targetUrl.isEmpty()) {
+                notifyJs("window.__onPhoneDownloadError", "Missing song URL.");
+                return;
+            }
+            Executors.newSingleThreadExecutor().execute(() -> {
+                try {
+                    File musicDir = BeatSyncServer.getPermanentMusicDir(getApplicationContext());
+                    File saved = BeatSyncServer.downloadAudioWithYtDlp(getApplicationContext(), musicDir, targetUrl);
+                    boolean uploaded = false;
+                    String uploadedHostTrackUrl = "/music/" + saved.getName();
+
+                    if (!hostUrl.isEmpty() && (hostUrl.startsWith("http://") || hostUrl.startsWith("https://"))
+                            && !hostUrl.contains("127.0.0.1") && !hostUrl.contains("localhost")) {
+                        try {
+                            String resJson = uploadBytesToHost(hostUrl + "/api/upload", saved.getName(), java.nio.file.Files.readAllBytes(saved.toPath()));
+                            uploaded = resJson != null;
+                            if (resJson != null) {
+                                JSONObject obj = new JSONObject(resJson);
+                                if (obj.has("url")) uploadedHostTrackUrl = obj.optString("url", uploadedHostTrackUrl);
+                            }
+                        } catch (Exception uploadErr) {
+                            Log.w(TAG, "Auto-upload downloaded track to remote host failed", uploadErr);
+                        }
+                    }
+
+                    JSONObject payload = new JSONObject();
+                    payload.put("name", saved.getName());
+                    payload.put("localUrl", "/music/" + saved.getName());
+                    payload.put("hostUrl", uploadedHostTrackUrl);
+                    payload.put("uploaded", uploaded);
+                    notifyJsJson("window.__onPhoneDownloadDone", payload.toString());
+                } catch (Exception e) {
+                    Log.e(TAG, "downloadToPhoneAsync failed", e);
+                    notifyJs("window.__onPhoneDownloadError", e.getMessage() != null ? e.getMessage() : "Download failed.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void uploadLocalTrackToHost(String localTrackUrl, String trackName, String hostBaseUrl, String action) {
+            final String path = localTrackUrl != null ? localTrackUrl.trim() : "";
+            final String name = (trackName != null && !trackName.trim().isEmpty()) ? trackName.trim() : "track.mp3";
+            final String hostUrl = hostBaseUrl != null ? hostBaseUrl.trim().replaceAll("/+$", "") : "";
+            final String act = action != null ? action : "queue";
+            if (path.isEmpty() || hostUrl.isEmpty()) {
+                notifyJs("window.__onPhoneUploadError", "Missing track or host URL.");
+                return;
+            }
+            Executors.newSingleThreadExecutor().execute(() -> {
+                try {
+                    String fullLocalUrl = path.startsWith("http") ? path : (getLocalBaseUrl() + path);
+                    byte[] audioBytes = fetchUrlBytes(fullLocalUrl);
+                    String resJson = uploadBytesToHost(hostUrl + "/api/upload", name, audioBytes);
+                    JSONObject obj = new JSONObject(resJson != null ? resJson : "{}");
+                    obj.put("action", act);
+                    obj.put("localUrl", path);
+                    if (!obj.has("name")) obj.put("name", name);
+                    if (!obj.has("url")) obj.put("url", "/music/" + name);
+                    notifyJsJson("window.__onPhoneUploadDone", obj.toString());
+                } catch (Exception e) {
+                    Log.e(TAG, "uploadLocalTrackToHost failed", e);
+                    notifyJs("window.__onPhoneUploadError", e.getMessage() != null ? e.getMessage() : "Upload to room failed.");
+                }
+            });
+        }
+
+        private byte[] fetchUrlBytes(String urlStr) throws Exception {
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(30000);
+            try (InputStream in = conn.getInputStream(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+                return baos.toByteArray();
+            } finally {
+                conn.disconnect();
+            }
+        }
+
+        private String uploadBytesToHost(String endpointUrl, String filename, byte[] data) throws Exception {
+            String boundary = "----SyncWaveBoundary" + System.currentTimeMillis();
+            HttpURLConnection conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
+            conn.setDoOutput(true);
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            try (DataOutputStream out = new DataOutputStream(conn.getOutputStream())) {
+                out.writeBytes("--" + boundary + "\r\n");
+                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"" + filename.replace("\"", "_") + "\"\r\n");
+                out.writeBytes("Content-Type: application/octet-stream\r\n\r\n");
+                out.write(data);
+                out.writeBytes("\r\n--" + boundary + "--\r\n");
+                out.flush();
+            }
+            int code = conn.getResponseCode();
+            InputStream respStream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+            String body = "";
+            if (respStream != null) {
+                try (InputStream in = respStream; ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+                    body = baos.toString("UTF-8");
+                }
+            }
+            conn.disconnect();
+            if (code < 200 || code >= 300) {
+                throw new Exception("Host upload failed (HTTP " + code + ")");
+            }
+            return body;
+        }
+
+        private void notifyJs(String fnName, String message) {
             runOnUiThread(() -> {
                 WebView wv = getBridge().getWebView();
                 if (wv != null) {
-                    String safeMsg = JSONObject.quote(message != null ? message : "Camera scanner error.");
-                    wv.evaluateJavascript("window.__onNativeQrError && window.__onNativeQrError(" + safeMsg + ");", null);
+                    String safeMsg = JSONObject.quote(message != null ? message : "");
+                    wv.evaluateJavascript(fnName + " && " + fnName + "(" + safeMsg + ");", null);
                 }
             });
+        }
+
+        private void notifyJsJson(String fnName, String jsonStr) {
+            runOnUiThread(() -> {
+                WebView wv = getBridge().getWebView();
+                if (wv != null) {
+                    wv.evaluateJavascript(fnName + " && " + fnName + "(" + jsonStr + ");", null);
+                }
+            });
+        }
+
+        private void notifyQrError(String message) {
+            notifyJs("window.__onNativeQrError", message);
         }
     }
 }

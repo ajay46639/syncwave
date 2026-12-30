@@ -2401,6 +2401,104 @@
       setTimeout(() => { copyInviteBtn.textContent = "Copy"; }, 1800);
     });
 
+    // Universal Permanent Phone Library helpers (keeps phone songs + downloads across ANY host!)
+    let hostTrackNames = new Set();
+
+    function getLocalPhoneBaseUrl() {
+      if (IS_NATIVE_APP && window.SyncWaveNative && typeof window.SyncWaveNative.getLocalBaseUrl === "function") {
+        try {
+          const base = window.SyncWaveNative.getLocalBaseUrl();
+          if (base && base.startsWith("http://127.0.0.1")) return base.replace(/\/+$/, "");
+        } catch (e) {}
+      }
+      return "";
+    }
+
+    function isConnectedToRemoteHost() {
+      return IS_NATIVE_APP && location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
+    }
+
+    function mergePhoneAndHostTracks(phoneList, hostList) {
+      hostTrackNames = new Set((hostList || []).map((t) => t.name));
+      const hostByName = new Map((hostList || []).map((t) => [t.name, t]));
+      const seenNames = new Set();
+      const localBase = getLocalPhoneBaseUrl();
+      const merged = [];
+
+      (phoneList || []).forEach((t) => {
+        if (!t || !t.name) return;
+        seenNames.add(t.name);
+        const hostMatch = hostByName.get(t.name);
+        merged.push({
+          ...t,
+          _origin: "phone",
+          _localUrl: t.url,
+          _streamUrl: localBase ? `${localBase}${t.url}` : t.url,
+          _hostUrl: hostMatch ? hostMatch.url : t.url,
+          _onHost: Boolean(hostMatch) || !isConnectedToRemoteHost(),
+        });
+      });
+
+      (hostList || []).forEach((t) => {
+        if (!t || !t.name || seenNames.has(t.name)) return;
+        seenNames.add(t.name);
+        merged.push({
+          ...t,
+          _origin: "host",
+          _localUrl: null,
+          _streamUrl: t.url,
+          _hostUrl: t.url,
+          _onHost: true,
+        });
+      });
+      return merged;
+    }
+
+    function queueOrShareTrack(t, onQueuedUi) {
+      if (!t) return;
+      if (isConnectedToRemoteHost() && !t._onHost && window.SyncWaveNative && typeof window.SyncWaveNative.uploadLocalTrackToHost === "function") {
+        showUploadStatus(`Sharing "${t.name}" to room...`, false, 0);
+        window.SyncWaveNative.uploadLocalTrackToHost(t._localUrl || t.url, t.name, location.origin, "queue");
+        if (onQueuedUi) onQueuedUi();
+        return;
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "queue_add", url: t._hostUrl || t.url, name: t.name }));
+        if (onQueuedUi) onQueuedUi();
+        showUploadStatus(`Queued "${t.name}".`, false, 2000);
+      }
+    }
+
+    window.__onPhoneDownloadDone = (res) => {
+      setImportBusy(false);
+      const name = (res && res.name) ? res.name : "Imported Track";
+      const uploaded = Boolean(res && res.uploaded);
+      setImportStatus(
+        uploaded ? `Saved to phone & shared to room: ${name}` : `Saved permanently to phone: ${name}`,
+        "var(--green)"
+      );
+      importInput.value = "";
+      searchResultsEl.innerHTML = "";
+      if (homeHintCardEl) homeHintCardEl.classList.remove("hidden");
+      fetchTracks().then(fetchStorage);
+    };
+    window.__onPhoneDownloadError = (msg) => {
+      setImportBusy(false);
+      setImportStatus(msg || "Download failed.", "var(--amber)");
+    };
+    window.__onPhoneUploadDone = (res) => {
+      const name = (res && res.name) ? res.name : "Track";
+      showUploadStatus(
+        res && res.selected ? `Shared "${name}" to room.` : `Shared "${name}" & added to queue.`,
+        false,
+        2800
+      );
+      fetchTracks();
+    };
+    window.__onPhoneUploadError = (msg) => {
+      showUploadStatus(msg || "Failed to share track to room.", true, 3500);
+    };
+
     // Import & Unified Search
     let isImporting = false;
     function setImportStatus(text, color = "var(--muted)") {
@@ -2421,23 +2519,26 @@
       }
       if (isImporting) return;
       setImportBusy(true);
+
+      // Inside Android APK: ALWAYS download permanently to phone storage first (and auto-upload to remote host if joined!)
+      if (IS_NATIVE_APP && window.SyncWaveNative && typeof window.SyncWaveNative.downloadToPhoneAsync === "function") {
+        setImportStatus(
+          isConnectedToRemoteHost() ? "Saving to phone & sharing to room..." : "Downloading permanently to phone...",
+          "var(--green)"
+        );
+        window.SyncWaveNative.downloadToPhoneAsync(url, isConnectedToRemoteHost() ? location.origin : "");
+        return;
+      }
+
       setImportStatus("Downloading to your Library...", "var(--green)");
       try {
-        const hostPlugin = IS_NATIVE_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BeatSyncHost;
-        const isGuestHost = location.hostname !== "127.0.0.1" && location.hostname !== "localhost";
-        let data = null;
-        if (hostPlugin && hostPlugin.importUrlLocal && isGuestHost) {
-          const localRes = await hostPlugin.importUrlLocal({ url, uploadToHostUrl: location.origin });
-          data = { name: localRes && localRes.name ? localRes.name : "Imported Track" };
-        } else {
-          const res = await fetch("/api/import-url", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url }),
-          });
-          data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
-        }
+        const res = await fetch("/api/import-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Import failed (HTTP ${res.status})`);
         setImportStatus(`Saved to Library: ${data.name}`, "var(--green)");
         importInput.value = "";
         searchResultsEl.innerHTML = "";
@@ -2619,10 +2720,7 @@
     songMenuQueueBtn.addEventListener("click", () => {
       const t = activeMenuTrack;
       closeSongMenu();
-      if (t && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
-        showUploadStatus(`Queued "${t.name}".`, false, 2000);
-      }
+      queueOrShareTrack(t);
     });
     songMenuDeleteBtn.addEventListener("click", async () => {
       const t = activeMenuTrack;
@@ -2636,15 +2734,17 @@
       );
       if (!confirmed) return;
       try {
-        const res = await fetch(`/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
+        const localBase = getLocalPhoneBaseUrl();
+        const deleteBase = (t._origin === "phone" && localBase) ? localBase : "";
+        const res = await fetch(`${deleteBase}/api/tracks/${encodeURIComponent(t.name)}`, { method: "DELETE" });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
         delete trackSizeCache[t.url];
         delete trackDurationCache[t.url];
         likedUrls.delete(t.url);
         saveLiked();
-        cachedTracks = cachedTracks.filter((x) => x.url !== t.url);
-        storageTracks = storageTracks.filter((x) => x.url !== t.url);
+        cachedTracks = cachedTracks.filter((x) => x.name !== t.name);
+        storageTracks = storageTracks.filter((x) => x.name !== t.name);
         showUploadStatus(`Deleted "${t.name}".`, false, 2500);
         fetchStorage();
       } catch (err) {
@@ -3256,7 +3356,7 @@
       soloMode = true;
       soloUrl = t.url;
       soloName = t.name;
-      soloAudio.src = t.url;
+      soloAudio.src = t._streamUrl || t.url;
       soloAudio.volume = myMuted ? 0 : Math.max(0, Math.min(1, myVolume / 100));
       miniTrackTitleEl.textContent = t.name;
       miniTrackStatusEl.textContent = "Solo · Playing";
@@ -3816,13 +3916,17 @@
           renderAllTrackViews();
           updateMiniPlayerControls();
         } else if (msg.type === "tracks_updated") {
-          cachedTracks = msg.tracks || [];
-          renderAllTrackViews();
-          const libraryPanel = document.getElementById("tab-library");
-          if (libraryPanel && libraryPanel.classList.contains("active")) {
-            fetchStorage();
+          if (isConnectedToRemoteHost()) {
+            fetchTracks();
           } else {
-            probeTrackSizes();
+            cachedTracks = msg.tracks || [];
+            renderAllTrackViews();
+            const libraryPanel = document.getElementById("tab-library");
+            if (libraryPanel && libraryPanel.classList.contains("active")) {
+              fetchStorage();
+            } else {
+              probeTrackSizes();
+            }
           }
         }
       };
@@ -4355,12 +4459,10 @@
       addBtn.setAttribute("aria-label", isQueued ? `Queued ${t.name}` : `Add ${t.name} to queue`);
       addBtn.onclick = (e) => {
         e.stopPropagation();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "queue_add", url: t.url, name: t.name }));
+        queueOrShareTrack(t, () => {
           addBtn.classList.add("is-queued");
           addBtn.textContent = "✓";
-          showUploadStatus(`Queued "${t.name}".`, false, 2000);
-        }
+        });
       };
       actions.appendChild(addBtn);
 
@@ -4450,8 +4552,10 @@
     let storageTotalBytes = null;
 
     async function fetchStorage() {
+      const localBase = getLocalPhoneBaseUrl();
+      const targetUrl = (IS_NATIVE_APP && localBase) ? `${localBase}/api/storage` : "/api/storage";
       try {
-        const res = await fetch("/api/storage");
+        const res = await fetch(targetUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         storageTracks = Array.isArray(data.tracks) ? data.tracks : [];
@@ -4460,7 +4564,11 @@
           if (typeof t.size_bytes === "number") trackSizeCache[t.url] = t.size_bytes;
           if (typeof t.duration_sec === "number") trackDurationCache[t.url] = t.duration_sec;
         });
-        renderTracks();
+        if (IS_NATIVE_APP && isConnectedToRemoteHost()) {
+          await fetchTracks();
+        } else {
+          renderTracks();
+        }
         return;
       } catch (e) {
         storageTracks = [];
@@ -4479,9 +4587,31 @@
     }
 
     async function fetchTracks() {
-      const res = await fetch("/api/tracks");
-      const data = await res.json();
-      cachedTracks = data.tracks || [];
+      const localBase = getLocalPhoneBaseUrl();
+      let hostList = [];
+      let phoneList = [];
+      try {
+        const res = await fetch("/api/tracks");
+        if (res.ok) {
+          const data = await res.json();
+          hostList = data.tracks || [];
+        }
+      } catch (e) {}
+
+      if (IS_NATIVE_APP && localBase && isConnectedToRemoteHost()) {
+        try {
+          const pRes = await fetch(`${localBase}/api/tracks`);
+          if (pRes.ok) {
+            const pData = await pRes.json();
+            phoneList = pData.tracks || [];
+          }
+        } catch (e) {}
+        cachedTracks = mergePhoneAndHostTracks(phoneList, hostList);
+      } else if (IS_NATIVE_APP) {
+        cachedTracks = mergePhoneAndHostTracks(hostList, hostList);
+      } else {
+        cachedTracks = hostList;
+      }
       renderAllTrackViews();
       probeTrackSizes();
     }

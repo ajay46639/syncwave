@@ -121,6 +121,11 @@ public class BeatSyncServer extends NanoWSD {
     private final Context context;
     private final File musicDir;
     private final int boundPort;
+    private static volatile int activeBoundPort = 8000;
+
+    public static int getActiveBoundPort() {
+        return activeBoundPort;
+    }
 
     private final Object stateLock = new Object();
     private final ConcurrentHashMap<BeatSyncWebSocket, ClientInfo> clients = new ConcurrentHashMap<>();
@@ -166,6 +171,7 @@ public class BeatSyncServer extends NanoWSD {
         super("0.0.0.0", port);
         this.context = context.getApplicationContext();
         this.boundPort = port;
+        activeBoundPort = port;
         // Permanent internal storage directory (never auto-deleted on app close).
         this.musicDir = new File(this.context.getFilesDir(), "music");
         if (!this.musicDir.exists()) {
@@ -935,11 +941,27 @@ public class BeatSyncServer extends NanoWSD {
         return new BeatSyncWebSocket(handshake);
     }
 
+    private Response withCors(Response res, IHTTPSession session) {
+        if (res != null && isLoopbackClient(session)) {
+            res.addHeader("Access-Control-Allow-Origin", "*");
+            res.addHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, HEAD, OPTIONS");
+            res.addHeader("Access-Control-Allow-Headers", "Content-Type");
+        }
+        return res;
+    }
+
     @Override
     protected Response serveHttp(IHTTPSession session) {
+        if (Method.OPTIONS.equals(session.getMethod()) && isLoopbackClient(session)) {
+            return withCors(newFixedLengthResponse(Response.Status.OK, "text/plain", ""), session);
+        }
         if (!hostingEnabled && !isLoopbackClient(session)) {
             return jsonError(Response.Status.FORBIDDEN, "Host room is not active on this phone.");
         }
+        return withCors(serveHttpInternal(session), session);
+    }
+
+    private Response serveHttpInternal(IHTTPSession session) {
         String uri = session.getUri();
         Method method = session.getMethod();
         if (uri == null) {
