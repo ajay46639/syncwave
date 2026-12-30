@@ -1581,6 +1581,60 @@
       color: var(--green-text);
       border-color: var(--green);
     }
+
+    /* Desktop / Wide PC Browser Full-Width Layout (leaves mobile browsers & Android APK untouched) */
+    @media (min-width: 900px) {
+      html:not(.native-app) .app-top-bar,
+      html:not(.native-app) .app-scroll,
+      html:not(.native-app) .mini-player-dock,
+      html:not(.native-app) .bottom-nav {
+        max-width: 100%;
+      }
+      html:not(.native-app) .app-top-bar {
+        padding-left: 24px;
+        padding-right: 24px;
+      }
+      html:not(.native-app) .app-scroll {
+        padding-left: 24px;
+        padding-right: 24px;
+      }
+      html:not(.native-app) .mini-player-dock,
+      html:not(.native-app) .bottom-nav {
+        border-left: none;
+        border-right: none;
+        border-radius: 0;
+      }
+      html:not(.native-app) .mini-player-inner {
+        padding-left: 24px;
+        padding-right: 24px;
+      }
+      html:not(.native-app) .bottom-nav {
+        padding-left: 15vw;
+        padding-right: 15vw;
+      }
+      html:not(.native-app) #tab-beatsync.active {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        align-items: start;
+        gap: 14px;
+      }
+      html:not(.native-app) #tab-beatsync > .bs-room-card {
+        grid-column: 1 / -1;
+      }
+      html:not(.native-app) #tab-library .track-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        gap: 8px;
+      }
+      html:not(.native-app) .sheet-card {
+        max-width: 480px;
+        border-radius: 16px;
+        margin-bottom: 18px;
+      }
+      html:not(.native-app) .sheet-backdrop {
+        align-items: center;
+      }
+    }
   </style>
 </head>
 <body>
